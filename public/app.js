@@ -153,7 +153,8 @@ function demarrerVideo(initiateur) {
   if (pc) pc.close();
   pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
   const v = flux.getVideoTracks();
-  if (v.length) pc.addTrack(v[0], flux); else pc.addTransceiver("video", { direction: "recvonly" });
+  if (v.length) pc.addTrack(v[0], flux); else pc.addTransceiver("video", { direction: "sendrecv" });
+  if (partage) remplacerVideo(partage);
   // Mode chaîne : pas d'audio d'origine, l'autre n'entend que la voix traduite.
   // Mode OpenAI : on envoie sa voix d'origine ; c'est l'AUTRE qui la fait traduire vers SA langue (jamais jouée telle quelle).
   if (MODE === "openai") { const a = flux.getAudioTracks()[0]; if (a) pc.addTrack(a, flux); }
@@ -245,3 +246,29 @@ async function traduireOpenAI(pisteAutre) {
   if (!r.ok) return statut(`OpenAI a refusé la connexion (${r.status}).`);
   await p.setRemoteDescription({ type: "answer", sdp: await r.text() });
 }
+
+// ---------- Partage d'écran : on remplace l'image de la caméra par l'écran, sans renégocier ----------
+let partage = null;
+function remplacerVideo(piste) {
+  const t = pc && pc.getTransceivers().find((x) => (x.sender.track?.kind || x.receiver.track?.kind) === "video");
+  if (t) t.sender.replaceTrack(piste);
+}
+async function basculerEcran() {
+  const b = document.getElementById("ecran");
+  if (partage) {
+    partage.stop(); partage = null;
+    remplacerVideo(flux.getVideoTracks()[0] || null);
+    document.getElementById("v-moi").srcObject = new MediaStream(flux.getVideoTracks());
+    b.textContent = "Partager l’écran"; return;
+  }
+  try {
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    partage = s.getVideoTracks()[0];
+    partage.onended = () => { if (partage) basculerEcran(); };
+    remplacerVideo(partage);
+    document.getElementById("v-moi").hidden = false;
+    document.getElementById("v-moi").srcObject = new MediaStream([partage]);
+    b.textContent = "Arrêter le partage";
+  } catch { /* partage refusé */ }
+}
+document.getElementById("ecran")?.addEventListener("click", basculerEcran);

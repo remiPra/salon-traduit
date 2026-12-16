@@ -9,7 +9,7 @@
 </head>
 <body>
 <link rel="stylesheet" href="/nav.css">
-<header class="barre"><a class="logo" href="/">Salon traduit</a>
+<header class="navbarre"><a class="logo" href="/">Salon traduit</a>
 <button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false"><span></span><span></span><span></span></button></header>
 <nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a></nav>
 <script>document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o))}</script>
@@ -48,6 +48,7 @@
     <p id="delai-mesure" class="delai-mesure"></p>
     <div class="barre">
       <button id="micro" class="principal">Couper le micro</button>
+      <button id="ecran" class="principal" style="cursor:pointer">Partager l’écran</button>
       <label class="case"><input type="checkbox" id="anti-echo" checked> Couper mon micro pendant la voix traduite</label>
     </div>
     <p id="interim" class="interim"></p>
