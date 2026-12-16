@@ -104,3 +104,16 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(-
 @media (min-width:900px){.st .reglages{grid-template-columns:repeat(3,1fr) auto;align-items:end}.st .reglages .case{grid-column:1/-1}.st .reglages .go{grid-column:4;grid-row:1}}
 body:has(#salon:not([hidden])) .intro{display:none}
 @media (min-width:900px){.st .reglages .go{min-height:50px;align-self:end}}
+/* Mobile : boutons plus gros, faciles au pouce */
+@media (max-width:640px){
+  button,input,select{font-size:19px}
+  .principal{min-height:62px;font-size:19px;border-radius:14px;padding:14px 22px}
+  .secondaires .principal,.outils .principal{min-height:60px;font-size:18px}
+  .parole{min-height:84px;font-size:24px}
+  .st .reglages .go{min-height:68px;font-size:22px;width:100%}
+  input:not([type=checkbox]):not([type=radio]),select{min-height:58px}
+  input[type=checkbox],input[type=radio]{width:26px;height:26px}
+  .case,.choix{min-height:48px}
+  .chat .principal{min-width:110px}
+  .burger{width:52px;height:52px}
+}
