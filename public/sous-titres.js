@@ -10,9 +10,11 @@ const LANGUE_DG = { fr: "fr", en: "en", es: "es", zh: "zh-CN", ar: "ar" };
 const MODELE_DG = () => "nova-3";
 let dg = null, rec = null, garde = null;
 let fixeTrad = "", enCours = "", vol = false, attente = null;
+let passe = [], phrase = ""; // les dernières phrases dites, pour donner le contexte à la traduction
+const motAMotMauvais = () => ["zh", "ar"].includes($("langue").value);
 async function traduireTexte(texte) {
   const r = await fetch("/api/traduire-solo", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texte, de: $("source").value, vers: $("langue").value }) });
+    body: JSON.stringify({ texte, de: $("source").value, vers: $("langue").value, contexte: passe.join(" ") }) });
   return (await r.json().catch(() => ({}))).texte || "";
 }
 function afficher(provisoire) { $("trad").textContent = fixeTrad + (provisoire ? provisoire : ""); garder($("trad")); }
@@ -29,7 +31,8 @@ async function demarrerDeepgram() {
   const j = await r.json().catch(() => ({}));
   if (!j.jeton) return statut("Écoute indisponible, réessaie.");
   flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  const q = new URLSearchParams({ model: MODELE_DG($("source").value), language: LANGUE_DG[$("source").value], interim_results: "true", endpointing: "300",
+  passe = [];
+  const q = new URLSearchParams({ model: MODELE_DG($("source").value), language: LANGUE_DG[$("source").value], interim_results: "true", endpointing: "500",
     smart_format: "true", punctuate: "true", mip_opt_out: "true" });
   dg = new WebSocket(`${j.ws}://${j.hote}?${q}`, ["bearer", j.jeton]);
   garde = setInterval(() => { if (dg && dg.readyState === 1) dg.send(JSON.stringify({ type: "KeepAlive" })); }, 8000);
@@ -40,20 +43,29 @@ async function demarrerDeepgram() {
     rec.start(100);
     statut("C'est parti : parle, la traduction s'écrit en dessous.");
   };
+  phrase = "";
   dg.onmessage = async (e) => {
     const m = JSON.parse(e.data);
     if (m.type !== "Results") return;
     const t = m.channel?.alternatives?.[0]?.transcript || "";
-    if (!t) return;
+    if (!t && !m.speech_final) return;
     if (m.is_final) {
-      fixeOrig += t + " "; enCours = "";
+      if (t) { phrase = (phrase + " " + t).trim(); fixeOrig += t + " "; }
+      enCours = "";
       $("orig").textContent = fixeOrig; garder($("orig"));
-      const tr = await traduireTexte(t).catch(() => "");
-      fixeTrad += tr + " "; afficher("");
+      // On traduit la PHRASE entière (fin de parole ou ponctuation finale), jamais des bouts.
+      if (phrase && (m.speech_final || /[.?!。？！]$/.test(phrase))) {
+        const aTraduire = phrase; phrase = "";
+        afficher(motAMotMauvais() ? " …" : "");
+        const tr = await traduireTexte(aTraduire).catch(() => "");
+        passe = [...passe, aTraduire].slice(-2);
+        fixeTrad += tr + (motAMotMauvais() ? "" : " "); afficher("");
+      } else if (!motAMotMauvais()) traduireProvisoire(phrase);
+      else afficher(" …");
     } else {
-      enCours = t;
+      enCours = (phrase + " " + t).trim();
       $("orig").textContent = fixeOrig + t; garder($("orig"));
-      traduireProvisoire(t);
+      if (!motAMotMauvais()) traduireProvisoire(enCours); else afficher(" …");
     }
   };
   dg.onclose = () => { if (pc === "dg") arreter(); };
@@ -125,6 +137,7 @@ function arreter() {
   if (pc === "main") { pc = null; if (enreg && enreg.state !== "inactive") enreg.stop(); $("go").textContent = "Prendre la parole"; $("go").classList.remove("stop"); return; }
   if (pc && pc !== "dg") pc.close();
   const p = pc; pc = null;
+  if (p === "dg" && phrase) { const reste = (phrase + " " + enCours).trim(); phrase = ""; traduireTexte(reste).then((tr) => { fixeTrad += tr + " "; afficher(""); }).catch(() => {}); }
   if (p === "dg") { try { rec && rec.stop(); } catch {} clearInterval(garde); if (dg && dg.readyState <= 1) dg.close(); dg = null; }
   if (flux) flux.getTracks().forEach((t) => t.stop()); flux = null;
   $("go").textContent = $("moteur").value === "main" ? "Prendre la parole" : "Démarrer"; $("go").classList.remove("stop"); statut("Arrêté.");

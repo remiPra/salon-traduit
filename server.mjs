@@ -55,7 +55,7 @@ if (!SIMU) {
   const oa = process.env.OPENAI_API_KEY || coffre("OPENAI", "api_key");
   cles.groq = process.env.GROQ_API_KEY || ""; // mode « je prends la main » : Whisper chez Groq
   cles.openai = typeof oa === "string" ? oa : ""; // facultatif : seulement pour le mode « OpenAI direct »
-  const manque = Object.entries(cles).filter(([k]) => k !== "openai").filter(([, v]) => !v).map(([k]) => k);
+  const manque = Object.entries(cles).filter(([k]) => k !== "openai" && k !== "groq").filter(([, v]) => !v).map(([k]) => k);
   if (manque.length) { console.error(`ARRÊT : clé(s) introuvable(s) : ${manque.join(", ")}.`); process.exit(1); }
 }
 
@@ -84,18 +84,20 @@ async function transcrire(audio, type, langue) {
   if (!r.ok) throw new Error(`Groq ${r.status}`);
   return String(d.text || "").trim();
 }
-async function traduire(texte, de, vers) {
+const CONSIGNE_LANGUE = {
+  zh: "Écris un chinois mandarin naturel (caractères simplifiés), tel qu'un Chinois le dirait à l'oral. Ne traduis jamais mot à mot : reformule l'idée entière avec l'ordre des mots et les expressions du chinois.",
+  ar: "Écris un arabe standard moderne naturel et clair. Ne traduis jamais mot à mot : reformule l'idée entière.",
+};
+async function traduire(texte, de, vers, contexte = "") {
   if (SIMU) return `[${vers}] ${texte}`;
+  const consigne = `Tu es interprète. Traduis du ${LANGUES[de]} vers le ${LANGUES[vers]}, ton oral et naturel. ${CONSIGNE_LANGUE[vers] || ""} Si la phrase semble coupée, traduis le sens le plus probable. Réponds uniquement par la traduction, rien d'autre.`;
+  const messages = [{ role: "system", content: consigne }];
+  if (contexte) messages.push({ role: "user", content: `Contexte (déjà dit juste avant, ne pas traduire) : ${contexte}` });
+  messages.push({ role: "user", content: texte });
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${cles.openrouter}`, "Content-Type": "application/json", "X-Title": "Salon traduit" },
-    body: JSON.stringify({
-      model: MODELE, temperature: 0.2, max_tokens: 400,
-      messages: [
-        { role: "system", content: `Traduis fidèlement du ${LANGUES[de]} vers le ${LANGUES[vers]}, ton oral et naturel. Réponds uniquement par la traduction, rien d'autre.` },
-        { role: "user", content: texte },
-      ],
-    }),
+    body: JSON.stringify({ model: MODELE, temperature: 0.2, max_tokens: 400, messages }),
   });
   const d = await r.json().catch(() => ({}));
   const t = d?.choices?.[0]?.message?.content?.trim();
@@ -217,9 +219,9 @@ const serveur = http.createServer(async (req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(j));
       }
       let corps = ""; for await (const b of req) { corps += b; if (corps.length > 4000) break; }
-      const { texte, de, vers } = JSON.parse(corps || "{}");
+      const { texte, de, vers, contexte } = JSON.parse(corps || "{}");
       if (!texte || !LANGUES[de] || !LANGUES[vers]) { res.writeHead(400); return res.end("{}"); }
-      const t = de === vers ? texte : await traduire(String(texte).slice(0, 600), de, vers);
+      const t = de === vers ? texte : await traduire(String(texte).slice(0, 600), de, vers, String(contexte || "").slice(-400));
       res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ texte: t }));
     } catch (e) { console.error("solo :", e.message); res.writeHead(502); return res.end("{}"); }
   }
@@ -313,6 +315,7 @@ wss.on("connection", (ws) => {
             while (moi.dernierInterim) {
               const t = moi.dernierInterim; moi.dernierInterim = "";
               for (const o of autres(salon, id)) {
+                if (["zh", "ar"].includes(o.langue)) continue; // chinois et arabe : seulement la phrase entière
                 try { const tr = o.langue === moi.langue ? t : await traduire(t, moi.langue, o.langue); envoyer(o.ws, { type: "interim-traduit", de: moi.nom, texte: tr }); } catch {}
               }
             }
@@ -353,10 +356,11 @@ wss.on("connection", (ws) => {
       if (!texte) return;
       const t0 = Date.now();
       const id_ = crypto.randomUUID();
+      setTimeout(() => { moi.passe = [...(moi.passe || []), texte].slice(-2); }, 0);
       for (const o of autres(salon, id).concat([moi])) envoyer(o.ws, { type: "original", id: id_, de: moi.nom, texte, moi: o === moi });
       for (const o of autres(salon, id)) {
         try {
-          const traduit = o.langue === moi.langue ? texte : await traduire(texte, moi.langue, o.langue);
+          const traduit = o.langue === moi.langue ? texte : await traduire(texte, moi.langue, o.langue, (moi.passe || []).join(" "));
           const t1 = Date.now();
           const son = await synthese(traduit, o.langue, moi.hote && moi.voixRemi);
           const delai = Date.now() - t0 + (Number(m.attente) || 0);
