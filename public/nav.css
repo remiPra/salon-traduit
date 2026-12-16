@@ -1,17 +1,23 @@
-:root{--nuit:#130E2D;--brume:#A6B6FF;--brume-clair:#F1F2F6;--bleu:#4E79FF;--ligne:#DDE1EC;--rouge:#C4283A;--police:"Urbanist",system-ui,sans-serif}
+:root{--nuit:#130E2D;--nuit2:#1E1846;--brume:#A6B6FF;--brume-clair:#F1F2F6;--bleu:#4E79FF;--bleu-f:#3A64EB;--ligne:#DDE1EC;--rouge:#D9364A;--police:"Urbanist",system-ui,sans-serif;--ombre:0 1px 2px #130e2d0d,0 8px 28px #130e2d14;--doux:cubic-bezier(.2,.8,.2,1)}
 [hidden]{display:none!important}
 *{box-sizing:border-box}
-body{margin:0;font-family:var(--police);color:var(--nuit);background:var(--brume-clair);-webkit-font-smoothing:antialiased}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--police);color:var(--nuit);background:var(--brume-clair);-webkit-font-smoothing:antialiased;overflow-x:hidden}
 body.menu-ouvert{overflow:hidden}
-.navbarre{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;height:64px;padding:0 20px;background:#fff;border-bottom:1px solid var(--ligne)}
-.logo{font-family:var(--police);font-weight:800;font-size:19px;color:var(--nuit);text-decoration:none;letter-spacing:-.01em;cursor:pointer}
-.burger{width:44px;height:44px;border:0;background:none;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:10px;border-radius:10px}
-.burger:hover{background:var(--brume-clair)}
-.burger span{display:block;height:2.5px;background:var(--nuit);border-radius:2px;transition:transform .25s,opacity .2s}
+.navbarre{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;height:68px;padding:0 16px 0 20px;background:var(--nuit);color:#fff}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:#fff;text-decoration:none;letter-spacing:-.01em;cursor:pointer}
+.logo::before{content:"";width:28px;height:28px;border-radius:9px;background:radial-gradient(circle at 30% 30%,var(--brume),var(--bleu) 70%);box-shadow:0 0 0 3px #4e79ff33}
+.burger{width:56px;height:56px;border:0;background:none;cursor:pointer;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;padding:0;border-radius:14px;transition:background .2s}
+.burger:hover{background:#ffffff14}
+.burger:focus-visible{outline:3px solid var(--brume);outline-offset:2px}
+.burger span{display:block;width:26px;height:2.5px;background:#fff;border-radius:2px;transition:transform .3s var(--doux),opacity .2s}
 .burger[aria-expanded=true] span:nth-child(1){transform:translateY(8.5px) rotate(45deg)}
-.burger[aria-expanded=true] span:nth-child(2){opacity:0}
+.burger[aria-expanded=true] span:nth-child(2){opacity:0;transform:scaleX(.3)}
 .burger[aria-expanded=true] span:nth-child(3){transform:translateY(-8.5px) rotate(-45deg)}
-.menu{position:fixed;inset:64px 0 0 0;z-index:19;background:var(--nuit);display:flex;flex-direction:column;gap:8px;padding:40px 24px}
-.menu a{color:#fff;font-family:var(--police);font-size:clamp(30px,6vw,52px);font-weight:700;text-decoration:none;padding:10px 0;border-bottom:1px solid #ffffff1f;cursor:pointer}
-.menu a:hover{color:var(--brume)}
-@media (prefers-reduced-motion:reduce){.burger span{transition:none}}
+.menu{position:fixed;inset:68px 0 0 0;z-index:19;background:var(--nuit);display:flex;flex-direction:column;gap:4px;padding:32px 24px;animation:menu-in .35s var(--doux)}
+.menu a{color:#fff;font-size:clamp(30px,7vw,52px);font-weight:700;text-decoration:none;padding:16px 0;min-height:64px;border-bottom:1px solid #ffffff1a;cursor:pointer;opacity:0;animation:lien-in .45s var(--doux) forwards;transition:color .2s,padding .25s var(--doux)}
+.menu a:nth-child(2){animation-delay:.06s}.menu a:nth-child(3){animation-delay:.12s}
+.menu a:hover,.menu a:focus-visible{color:var(--brume);padding-left:10px;outline:none}
+@keyframes menu-in{from{opacity:0}to{opacity:1}}
+@keyframes lien-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.menu a{opacity:1}}

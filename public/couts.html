@@ -52,4 +52,5 @@ function maj(){const m=Math.max(0,Number(document.getElementById("min").value)||
 document.getElementById("tab").innerHTML=TARIFS.map(([n,t])=>`<tr><td>${n}</td><td class="n">${f(t)}</td><td class="n">${f(t*m)}</td></tr>`).join("");}
 document.getElementById("min").oninput=maj;maj();
 </script>
+<script src="/anim.js" defer></script>
 </body></html>

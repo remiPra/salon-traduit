@@ -73,7 +73,7 @@ function connecter(nom, langue) {
     if (m.type === "membres") statut(m.liste.length < 2 ? "En attente de l'autre personne..." : `En ligne : ${m.liste.map((x) => `${x.nom} (${x.langue})`).join(", ")}`);
     if (m.type === "bienvenue") {
       MODE = m.mode || "chaine";
-      $("mode-actif").textContent = MODE === "openai" ? "Mode : OpenAI direct (gpt-realtime-translate)" : MODE === "main" ? "Mode : chacun son tour (Whisper + DeepSeek + Cartesia)" : "Mode : Deepgram + DeepSeek + Cartesia";
+      $("mode-actif").textContent = MODE === "openai" ? "Mode : OpenAI direct (gpt-realtime-translate)" : MODE === "main" ? "Mode : chacun son tour (Deepgram + DeepSeek + Cartesia)" : "Mode : Deepgram + DeepSeek + Cartesia";
       if (MODE === "chaine") ecouter(langue);
       else if (MODE === "main") preparerMain(langue);
       else $("case-voix").hidden = true;
