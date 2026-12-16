@@ -45,7 +45,9 @@ if (!SIMU) {
   }
   cles.deepgram = typeof dg === "string" ? dg : "";
   cles.cartesia = typeof ca === "string" ? ca : "";
-  const manque = Object.entries(cles).filter(([, v]) => !v).map(([k]) => k);
+  const oa = process.env.OPENAI_API_KEY || coffre("OPENAI", "api_key");
+  cles.openai = typeof oa === "string" ? oa : ""; // facultatif : seulement pour le mode « OpenAI direct »
+  const manque = Object.entries(cles).filter(([k]) => k !== "openai").filter(([, v]) => !v).map(([k]) => k);
   if (manque.length) { console.error(`ARRÊT : clé(s) introuvable(s) : ${manque.join(", ")}.`); process.exit(1); }
 }
 
@@ -94,6 +96,22 @@ async function voixPour(langue) {
   return v.id;
 }
 
+// Mode « OpenAI direct » : jeton éphémère (client secret) pour gpt-realtime-translate.
+// Le navigateur l'utilise pour ouvrir sa propre session WebRTC ; la clé ne quitte jamais le serveur.
+async function jetonOpenAI(langueSortie, salonCode) {
+  if (!cles.openai) throw new Error("clé OpenAI absente");
+  const r = await fetch("https://api.openai.com/v1/realtime/translations/client_secrets", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cles.openai}`, "Content-Type": "application/json",
+      "OpenAI-Safety-Identifier": crypto.createHash("sha256").update("salon-" + salonCode).digest("hex").slice(0, 32) },
+    body: JSON.stringify({ session: { model: "gpt-realtime-translate", audio: { output: { language: langueSortie } } } }),
+  });
+  const d = await r.json().catch(() => ({}));
+  const value = d.value || d.client_secret?.value;
+  if (!value) throw new Error(`OpenAI ${r.status} ${d.error?.message || ""}`);
+  return { value };
+}
+
 // Son d'essai (simulation) : 0,6 s de bip en WAV.
 function bipWav() {
   const sr = 16000, n = sr * 0.6, b = Buffer.alloc(44 + n * 2);
@@ -136,7 +154,8 @@ const serveur = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (req.method === "POST" && u.pathname === "/api/salon") {
     const c = code(), hote = crypto.randomBytes(12).toString("hex");
-    salons.set(c, { hote, membres: new Map(), cree: Date.now() });
+    const mode = u.searchParams.get("mode") === "openai" ? "openai" : "chaine";
+    salons.set(c, { hote, mode, membres: new Map(), cree: Date.now() });
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ code: c, hote }));
   }
@@ -148,6 +167,15 @@ const serveur = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify(j));
     } catch { res.writeHead(502); return res.end(JSON.stringify({ erreur: "Écoute indisponible." })); }
+  }
+  if (req.method === "POST" && u.pathname === "/api/jeton-openai") {
+    const c = u.searchParams.get("salon") || "", s = salons.get(c), l = u.searchParams.get("langue");
+    if (!s || s.mode !== "openai" || !LANGUES[l] || SIMU) { res.writeHead(404); return res.end("{}"); }
+    try {
+      const j = await jetonOpenAI(l, c);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(j));
+    } catch (e) { console.error("jeton OpenAI :", e.message); res.writeHead(502); return res.end(JSON.stringify({ erreur: "Traduction OpenAI indisponible." })); }
   }
   const fichier = u.pathname === "/" ? "/index.html" : u.pathname;
   if (!/^\/[a-z0-9-]+\.(html|js|css)$/.test(fichier)) { res.writeHead(404); return res.end(); }
@@ -197,7 +225,7 @@ wss.on("connection", (ws) => {
       const langue = LANGUES[m.langue] ? m.langue : "fr";
       moi = { ws, nom: String(m.nom || "Invité").slice(0, 30), langue, hote: m.hote === salon.hote };
       salon.membres.set(id, moi);
-      envoyer(ws, { type: "bienvenue", hote: moi.hote, initiateur: salon.membres.size === 2 });
+      envoyer(ws, { type: "bienvenue", mode: salon.mode, hote: moi.hote, initiateur: salon.membres.size === 2 });
       etat(salon);
       if (salon.membres.size === 2) for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-arrive" });
       return;
@@ -205,6 +233,7 @@ wss.on("connection", (ws) => {
     if (!salon || !moi) return;
     if (m.type === "signal") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "signal", data: m.data }); return; }
     if (m.type === "interim") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "interim", de: moi.nom, texte: String(m.texte).slice(0, 500) }); return; }
+    if (m.type === "vad") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "vad", debut: Number(m.debut) || 0, fin: Number(m.fin) || 0 }); return; }
     if (m.type === "voix") { if (moi.hote) moi.voixRemi = !!m.remi; return; }
     if (m.type === "phrase") {
       const texte = String(m.texte || "").trim().slice(0, 1000);

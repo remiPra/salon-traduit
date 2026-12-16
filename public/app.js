@@ -8,6 +8,9 @@ const SALON = params.get("salon");
 const HOTE = params.get("hote") || "";
 const LANGUE_DG = { fr: "fr", en: "en", es: "es" };
 
+let MODE = "chaine"; // "chaine" = Deepgram + DeepSeek + Cartesia ; "openai" = gpt-realtime-translate
+const mesures = []; window.mesures = mesures; // délais mesurés (fin de parole de l'autre -> début de la voix traduite)
+let vadAutre = { debut: 0, fin: 0 }, oa = null;
 let ws, dg, recorder, flux, pc, micCoupe = false, lecture = false, morceaux = [], finPhrase = 0;
 const fileSon = [];
 
@@ -17,7 +20,8 @@ function statut(t) { $("statut").textContent = t; }
 if (!SALON) {
   $("accueil").hidden = false;
   $("creer").onclick = async () => {
-    const r = await fetch("/api/salon", { method: "POST" }).then((x) => x.json());
+    const mode = document.querySelector("input[name=mode]:checked")?.value || "chaine";
+    const r = await fetch(`/api/salon?mode=${mode}`, { method: "POST" }).then((x) => x.json());
     location.href = `/?salon=${r.code}&hote=${r.hote}`;
   };
 } else {
@@ -45,7 +49,7 @@ async function entrer() {
   else $("v-moi").hidden = true;
   $("micro").onclick = () => { micCoupe = !micCoupe; appliquerMicro(); $("micro").textContent = micCoupe ? "Rallumer le micro" : "Couper le micro"; };
   connecter(nom, langue);
-  ecouter(langue);
+  surveillerParole();
 }
 
 function appliquerMicro() {
@@ -64,7 +68,13 @@ function connecter(nom, langue) {
     const m = JSON.parse(e.data);
     if (m.type === "erreur") statut(m.texte);
     if (m.type === "membres") statut(m.liste.length < 2 ? "En attente de l'autre personne..." : `En ligne : ${m.liste.map((x) => `${x.nom} (${x.langue})`).join(", ")}`);
-    if (m.type === "bienvenue" && m.initiateur) demarrerVideo(true);
+    if (m.type === "bienvenue") {
+      MODE = m.mode || "chaine";
+      $("mode-actif").textContent = MODE === "openai" ? "Mode : OpenAI direct (gpt-realtime-translate)" : "Mode : Deepgram + DeepSeek + Cartesia";
+      if (MODE === "chaine") ecouter(langue); else $("case-voix").hidden = true;
+      if (m.initiateur) demarrerVideo(true);
+    }
+    if (m.type === "vad") { if (m.debut) vadAutre.debut = m.debut; if (m.fin) vadAutre.fin = m.fin; }
     if (m.type === "pair-arrive") demarrerVideo(false);
     if (m.type === "pair-parti") { statut("L'autre personne est partie."); if (pc) { pc.close(); pc = null; } }
     if (m.type === "signal") signal(m.data);
@@ -96,6 +106,7 @@ function jouerSuivant() {
   if (!m) { lecture = false; appliquerMicro(); return; }
   lecture = true; appliquerMicro();
   const a = new Audio(`data:${m.mime};base64,${m.audio}`);
+  a.onplaying = () => noterDelai(Date.now());
   a.onended = a.onerror = () => setTimeout(jouerSuivant, 150);
   a.play().catch(() => setTimeout(jouerSuivant, 150));
 }
@@ -141,9 +152,14 @@ function demarrerVideo(initiateur) {
   pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
   const v = flux.getVideoTracks();
   if (v.length) pc.addTrack(v[0], flux); else pc.addTransceiver("video", { direction: "recvonly" });
-  // Pas d'audio d'origine : l'autre n'entend que la voix traduite.
+  // Mode chaîne : pas d'audio d'origine, l'autre n'entend que la voix traduite.
+  // Mode OpenAI : on envoie sa voix d'origine ; c'est l'AUTRE qui la fait traduire vers SA langue (jamais jouée telle quelle).
+  if (MODE === "openai") { const a = flux.getAudioTracks()[0]; if (a) pc.addTrack(a, flux); }
   pc.onicecandidate = (e) => e.candidate && ws.send(JSON.stringify({ type: "signal", data: { candidate: e.candidate } }));
-  pc.ontrack = (e) => { $("v-autre").srcObject = e.streams[0] || new MediaStream([e.track]); };
+  pc.ontrack = (e) => {
+    if (e.track.kind === "audio") { if (MODE === "openai") traduireOpenAI(e.track); return; }
+    $("v-autre").srcObject = new MediaStream([e.track]);
+  };
   if (initiateur) pc.createOffer().then((o) => pc.setLocalDescription(o)).then(() => ws.send(JSON.stringify({ type: "signal", data: { sdp: pc.localDescription } })));
 }
 async function signal(d) {
@@ -152,4 +168,78 @@ async function signal(d) {
     await pc.setRemoteDescription(d.sdp);
     if (d.sdp.type === "offer") { await pc.setLocalDescription(await pc.createAnswer()); ws.send(JSON.stringify({ type: "signal", data: { sdp: pc.localDescription } })); }
   } else if (d.candidate) { try { await pc.addIceCandidate(d.candidate); } catch { /* ignoré */ } }
+}
+
+// ---------- Mesure des délais ----------
+// Chacun repère le début et la fin de sa propre parole (niveau du micro) et l'envoie à l'autre.
+// L'autre note le moment où la voix traduite commence : délai = début de la voix traduite - fin de la parole.
+// Fiable quand les deux pages tournent sur la même machine (même horloge) ; indicatif sinon.
+function niveau(analyseur, tampon) {
+  analyseur.getFloatTimeDomainData(tampon);
+  let s = 0; for (const x of tampon) s += x * x; return Math.sqrt(s / tampon.length);
+}
+function surveillerParole() {
+  const ctx = new AudioContext(); ctx.resume();
+  const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(new MediaStream(flux.getAudioTracks())).connect(an);
+  const t = new Float32Array(an.fftSize); let parle = false, dernierSon = 0;
+  setInterval(() => {
+    const n = niveau(an, t), now = Date.now();
+    if (n > 0.02) { dernierSon = now; if (!parle) { parle = true; ws?.readyState === 1 && ws.send(JSON.stringify({ type: "vad", debut: now })); } }
+    else if (parle && now - dernierSon > 500) { parle = false; ws?.readyState === 1 && ws.send(JSON.stringify({ type: "vad", fin: dernierSon })); }
+  }, 30);
+}
+let dejaNote = 0;
+function noterDelai(debutVoix) {
+  if (!vadAutre.debut || vadAutre.debut === dejaNote) return; // une mesure par phrase
+  dejaNote = vadAutre.debut;
+  const pendant = vadAutre.fin < vadAutre.debut; // la voix traduite démarre alors que l'autre parle encore
+  const m = { mode: MODE, debutParole: debutVoix - vadAutre.debut, finParole: pendant ? null : debutVoix - vadAutre.fin };
+  mesures.push(m);
+  $("delai-mesure").textContent = `Délai mesuré : début de la phrase -> voix traduite ${(m.debutParole / 1000).toFixed(2)} s ; `
+    + (pendant ? "la voix traduite commence pendant que l'autre parle encore" : `fin de la phrase -> voix traduite ${(m.finParole / 1000).toFixed(2)} s`);
+}
+
+// ---------- Mode OpenAI direct (gpt-realtime-translate, WebRTC) ----------
+// Je reçois la voix d'origine de l'autre et je la fais traduire vers MA langue par OpenAI.
+// Le serveur fabrique un jeton éphémère : la clé OpenAI ne vient jamais dans le navigateur.
+async function traduireOpenAI(pisteAutre) {
+  if (oa) oa.close();
+  const langue = $("langue").value;
+  const j = await fetch(`/api/jeton-openai?salon=${SALON}&langue=${langue}`, { method: "POST" }).then((r) => r.json()).catch(() => ({}));
+  if (!j.value) return statut("Traduction OpenAI indisponible.");
+  const p = (oa = new RTCPeerConnection());
+  p.addTrack(pisteAutre, new MediaStream([pisteAutre]));
+  const canal = p.createDataChannel("oai-events");
+  let ligne = null, dernier = 0, voixCommencee = false;
+  const nouvelle = () => { const id = Math.random().toString(36).slice(2); ajouterLigne(id, "Traduit (OpenAI)", "", false); ligne = $(`l-${id}`); voixCommencee = false; };
+  canal.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    (window.typesOA ||= {})[m.type] = (window.typesOA[m.type] || 0) + 1;
+    const now = Date.now();
+    if (m.type === "session.input_transcript.delta" || m.type === "session.output_transcript.delta") {
+      if (!ligne || now - dernier > 2500) nouvelle();
+      dernier = now;
+      const zone = ligne.querySelector(m.type.includes("input") ? ".orig" : ".trad");
+      zone.textContent += m.delta || "";
+    }
+    if (m.type === "error") statut(`OpenAI : ${m.error?.message || "erreur"}`);
+  };
+  p.ontrack = (e) => {
+    const a = new Audio(); a.srcObject = new MediaStream([e.track]); a.play().catch(() => {});
+    // Début de la voix traduite = le son de la piste OpenAI dépasse un seuil après un silence.
+    const ctx = new AudioContext(); ctx.resume();
+    const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(new MediaStream([e.track])).connect(an);
+    const t = new Float32Array(an.fftSize); let actif = false, dernierSon = 0;
+    setInterval(() => {
+      const n = niveau(an, t), now = Date.now();
+      if (n > 0.01) { dernierSon = now; if (!actif) { actif = true; noterDelai(now); } lecture = true; appliquerMicro(); }
+      else if (actif && now - dernierSon > 800) { actif = false; lecture = false; appliquerMicro(); }
+    }, 20);
+  };
+  await p.setLocalDescription(await p.createOffer());
+  const r = await fetch("https://api.openai.com/v1/realtime/translations/calls", {
+    method: "POST", body: p.localDescription.sdp, headers: { Authorization: `Bearer ${j.value}`, "Content-Type": "application/sdp" },
+  });
+  if (!r.ok) return statut(`OpenAI a refusé la connexion (${r.status}).`);
+  await p.setRemoteDescription({ type: "answer", sdp: await r.text() });
 }

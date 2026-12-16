@@ -23,3 +23,4 @@ video{width:100%;background:#111;border-radius:10px;aspect-ratio:4/3;object-fit:
 .fil li{background:#fff;border-radius:10px;padding:10px;border:1px solid #e4e1d8}
 .fil li.moi{background:#eef3ff}
 .fil .qui{font-size:.8rem;color:#5b5f68}.fil .trad{font-weight:600;margin-top:4px}.fil .delai{font-size:.75rem;color:#888}
+.modes{border:1px solid #c9c6bd;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}.mode-actif{margin:0;font-weight:600}.delai-mesure{margin:0;font-size:.9rem;color:#5b3a8e}
