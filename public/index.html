@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Salon traduit</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header><h1>Salon traduit</h1><p class="sous">Chacun parle sa langue, l'autre l'entend traduit.</p></header>
+
+  <section id="accueil" hidden>
+    <button id="creer" class="principal">Créer un salon</button>
+    <p class="aide">Vous recevrez un lien à envoyer à la personne avec qui vous voulez parler.</p>
+  </section>
+
+  <section id="entree" hidden>
+    <p class="aide">Salon <strong id="code-salon"></strong></p>
+    <label>Votre prénom <input id="nom" maxlength="30" autocomplete="given-name"></label>
+    <label>Votre langue
+      <select id="langue"><option value="fr">Français</option><option value="en">English</option><option value="es">Español</option></select>
+    </label>
+    <label class="case" id="case-voix" hidden><input type="checkbox" id="voix-remi" checked> Utiliser ma voix clonée (hôte seulement)</label>
+    <label class="case"><input type="checkbox" id="video" checked> Vidéo</label>
+    <p class="conseil">Casque conseillé : sinon votre micro peut réentendre la voix traduite.</p>
+    <button id="entrer" class="principal">Entrer</button>
+  </section>
+
+  <section id="salon" hidden>
+    <div id="lien-bloc" hidden>
+      <p class="aide">Lien à envoyer :</p>
+      <div class="lien"><input id="lien" readonly><button id="copier">Copier</button></div>
+    </div>
+    <div class="videos"><video id="v-autre" autoplay playsinline></video><video id="v-moi" autoplay playsinline muted></video></div>
+    <p id="statut" class="statut">Connexion...</p>
+    <div class="barre">
+      <button id="micro" class="principal">Couper le micro</button>
+      <label class="case"><input type="checkbox" id="anti-echo" checked> Couper mon micro pendant la voix traduite</label>
+    </div>
+    <p id="interim" class="interim"></p>
+    <ol id="fil" class="fil"></ol>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

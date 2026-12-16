@@ -1,0 +1,237 @@
+// Salon traduit : serveur local (pages + salons en mémoire + traduction + voix).
+// Les clés sont lues au démarrage (coffre Bitwarden et DPAPI), gardées en mémoire, jamais écrites ni affichées.
+//   node server.mjs               -> vrai mode (Deepgram, OpenRouter, Cartesia)
+//   node server.mjs --simulation  -> faux services, gratuit, pour les tests
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { homedir } from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { WebSocketServer } from "ws";
+
+const PORT = Number(process.env.PORT || 8760);
+const SIMU = process.argv.includes("--simulation");
+const RACINE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
+const DG_HOTE = "api.eu.deepgram.com"; // serveur européen
+const MODELE = "deepseek/deepseek-v4.1-flash";
+const VOIX_REMI = "21be18b1-fed8-4962-810e-b471995eda87"; // voix clonée de Rémi (avatar-remi)
+const LANGUES = { fr: "français", en: "anglais", es: "espagnol" };
+
+// ---------- Clés ----------
+const COFFRE = path.join(homedir(), ".claude/plugins/marketplaces/hypervibe-harness/scripts/vault/vault.mjs");
+function coffre(entree, champ) {
+  try {
+    return execFileSync("node", [COFFRE, "get", entree, champ], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch (e) { return { code: e.status }; }
+}
+function dpapi(fichier) {
+  const ps = `Add-Type -AssemblyName System.Security; [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('${fichier}'),$null,'CurrentUser'))`;
+  try { return execFileSync("powershell.exe", ["-NoProfile", "-Command", ps], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  catch { return ""; }
+}
+const cles = {};
+if (!SIMU) {
+  cles.openrouter = process.env.OPENROUTER_API_KEY || dpapi(path.join(homedir(), ".config/openrouter/cle.dpapi"));
+  let dg = process.env.DEEPGRAM_JETONS || coffre("DEEPGRAM_JETONS", "api_key");
+  if (typeof dg !== "string") dg = coffre("DEEPGRAM", "api_key");
+  let ca = process.env.CARTESIA_API_KEY || coffre("CARTESIA", "api_key");
+  const verrou = [dg, ca].find((v) => typeof v === "object" && (v.code === 2 || v.code === 3));
+  if (verrou) {
+    console.error("\nARRÊT : le coffre Bitwarden est verrouillé (clés Deepgram et Cartesia).");
+    console.error("  Déverrouiller : node ~/.claude/plugins/marketplaces/hypervibe-harness/scripts/vault/launch.mjs unlock");
+    console.error("  Essai gratuit sans clés : npm run simulation\n");
+    process.exit(1);
+  }
+  cles.deepgram = typeof dg === "string" ? dg : "";
+  cles.cartesia = typeof ca === "string" ? ca : "";
+  const manque = Object.entries(cles).filter(([, v]) => !v).map(([k]) => k);
+  if (manque.length) { console.error(`ARRÊT : clé(s) introuvable(s) : ${manque.join(", ")}.`); process.exit(1); }
+}
+
+// ---------- Services ----------
+async function jetonDeepgram() {
+  if (SIMU) return { jeton: "simulation", hote: `127.0.0.1:${PORT}/faux-deepgram`, ws: "ws" };
+  const r = await fetch(`https://${DG_HOTE}/v1/auth/grant`, {
+    method: "POST", headers: { Authorization: `Token ${cles.deepgram}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ttl_seconds: 30 }),
+  });
+  const g = await r.json().catch(() => ({}));
+  if (!g.access_token) throw new Error("Deepgram a refusé la clé temporaire");
+  return { jeton: g.access_token, hote: `${DG_HOTE}/v1/listen`, ws: "wss" };
+}
+
+async function traduire(texte, de, vers) {
+  if (SIMU) return `[${vers}] ${texte}`;
+  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cles.openrouter}`, "Content-Type": "application/json", "X-Title": "Salon traduit" },
+    body: JSON.stringify({
+      model: MODELE, temperature: 0.2, max_tokens: 400,
+      messages: [
+        { role: "system", content: `Traduis fidèlement du ${LANGUES[de]} vers le ${LANGUES[vers]}, ton oral et naturel. Réponds uniquement par la traduction, rien d'autre.` },
+        { role: "user", content: texte },
+      ],
+    }),
+  });
+  const d = await r.json().catch(() => ({}));
+  const t = d?.choices?.[0]?.message?.content?.trim();
+  if (!t) throw new Error("traduction vide");
+  return t;
+}
+
+const voixCatalogue = {};
+async function voixPour(langue) {
+  if (voixCatalogue[langue]) return voixCatalogue[langue];
+  const r = await fetch(`https://api.cartesia.ai/voices?language=${langue}&limit=50`, {
+    headers: { "X-API-Key": cles.cartesia, "Cartesia-Version": "2025-04-16" },
+  });
+  const d = await r.json().catch(() => ({}));
+  const liste = Array.isArray(d) ? d : d.data || [];
+  const v = liste.find((x) => x.is_public !== false && x.language === langue && x.id !== VOIX_REMI);
+  if (!v) throw new Error(`aucune voix du catalogue en ${langue}`);
+  voixCatalogue[langue] = v.id;
+  return v.id;
+}
+
+// Son d'essai (simulation) : 0,6 s de bip en WAV.
+function bipWav() {
+  const sr = 16000, n = sr * 0.6, b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28);
+  b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i / sr * 2 * Math.PI * 440) * 6000), 44 + i * 2);
+  return { audio: b.toString("base64"), mime: "audio/wav" };
+}
+
+async function synthese(texte, langue, voixRemi) {
+  if (SIMU) return bipWav();
+  const voix = voixRemi ? VOIX_REMI : await voixPour(langue);
+  const r = await fetch("https://api.cartesia.ai/tts/bytes", {
+    method: "POST",
+    headers: { "X-API-Key": cles.cartesia, "Cartesia-Version": "2025-04-16", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model_id: "sonic-3", transcript: texte, language: langue, voice: { mode: "id", id: voix },
+      output_format: { container: "mp3", bit_rate: 128000, sample_rate: 44100 },
+    }),
+  });
+  if (!r.ok) throw new Error(`Cartesia ${r.status}`);
+  return { audio: Buffer.from(await r.arrayBuffer()).toString("base64"), mime: "audio/mpeg" };
+}
+
+// ---------- Salons (en mémoire) ----------
+const salons = new Map(); // code -> { hote, membres: Map(id -> {ws, nom, langue, hote}) }
+const code = () => crypto.randomBytes(4).toString("hex").slice(0, 6).toUpperCase();
+
+function envoyer(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
+function autres(salon, id) { return [...salon.membres.entries()].filter(([k]) => k !== id).map(([, m]) => m); }
+function etat(salon) {
+  const liste = [...salon.membres.values()].map((m) => ({ nom: m.nom, langue: m.langue }));
+  for (const m of salon.membres.values()) envoyer(m.ws, { type: "membres", liste });
+}
+
+// ---------- HTTP ----------
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+const serveur = http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://x");
+  if (req.method === "POST" && u.pathname === "/api/salon") {
+    const c = code(), hote = crypto.randomBytes(12).toString("hex");
+    salons.set(c, { hote, membres: new Map(), cree: Date.now() });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ code: c, hote }));
+  }
+  if (req.method === "POST" && u.pathname === "/api/jeton") {
+    const s = salons.get(u.searchParams.get("salon") || "");
+    if (!s) { res.writeHead(404); return res.end("{}"); }
+    try {
+      const j = await jetonDeepgram();
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(j));
+    } catch { res.writeHead(502); return res.end(JSON.stringify({ erreur: "Écoute indisponible." })); }
+  }
+  const fichier = u.pathname === "/" ? "/index.html" : u.pathname;
+  if (!/^\/[a-z0-9-]+\.(html|js|css)$/.test(fichier)) { res.writeHead(404); return res.end(); }
+  try {
+    const corps = await readFile(path.join(RACINE, "public", fichier));
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(fichier)], "Cache-Control": "no-store" });
+    res.end(corps);
+  } catch { res.writeHead(404); res.end(); }
+});
+
+// ---------- WebSocket ----------
+const wss = new WebSocketServer({ noServer: true });
+const fauxDg = new WebSocketServer({ noServer: true });
+serveur.on("upgrade", (req, sock, tete) => {
+  const u = new URL(req.url, "http://x");
+  if (u.pathname === "/ws") return wss.handleUpgrade(req, sock, tete, (ws) => wss.emit("connection", ws));
+  if (SIMU && u.pathname.startsWith("/faux-deepgram")) return fauxDg.handleUpgrade(req, sock, tete, (ws) => fauxDg.emit("connection", ws, u));
+  sock.destroy();
+});
+
+// Faux Deepgram : après ~2 s de son reçu, renvoie une phrase intermédiaire puis finale.
+fauxDg.on("connection", (ws, u) => {
+  const langue = u.searchParams.get("language") || "fr";
+  const phrases = { fr: "bonjour, comment vas-tu", en: "hello, how are you", es: "hola, qué tal" };
+  let octets = 0, n = 0;
+  ws.on("message", (m, binaire) => {
+    if (!binaire) return;
+    octets += m.length;
+    if (octets > 8000 && n < 2) {
+      octets = 0; n++;
+      const t = `${phrases[langue]} ${n}`;
+      envoyer(ws, { type: "Results", is_final: false, speech_final: false, channel: { alternatives: [{ transcript: t.slice(0, 8) }] } });
+      setTimeout(() => envoyer(ws, { type: "Results", is_final: true, speech_final: true, channel: { alternatives: [{ transcript: t }] } }), 300);
+    }
+  });
+});
+
+wss.on("connection", (ws) => {
+  const id = crypto.randomUUID();
+  let salon = null, moi = null;
+  ws.on("message", async (brut) => {
+    let m; try { m = JSON.parse(brut); } catch { return; }
+    if (m.type === "rejoindre") {
+      salon = salons.get(String(m.salon || ""));
+      if (!salon) return envoyer(ws, { type: "erreur", texte: "Ce salon n'existe plus." });
+      if (salon.membres.size >= 2) { salon = null; return envoyer(ws, { type: "erreur", texte: "Le salon est complet (deux personnes)." }); }
+      const langue = LANGUES[m.langue] ? m.langue : "fr";
+      moi = { ws, nom: String(m.nom || "Invité").slice(0, 30), langue, hote: m.hote === salon.hote };
+      salon.membres.set(id, moi);
+      envoyer(ws, { type: "bienvenue", hote: moi.hote, initiateur: salon.membres.size === 2 });
+      etat(salon);
+      if (salon.membres.size === 2) for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-arrive" });
+      return;
+    }
+    if (!salon || !moi) return;
+    if (m.type === "signal") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "signal", data: m.data }); return; }
+    if (m.type === "interim") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "interim", de: moi.nom, texte: String(m.texte).slice(0, 500) }); return; }
+    if (m.type === "voix") { if (moi.hote) moi.voixRemi = !!m.remi; return; }
+    if (m.type === "phrase") {
+      const texte = String(m.texte || "").trim().slice(0, 1000);
+      if (!texte) return;
+      const t0 = Date.now();
+      const id_ = crypto.randomUUID();
+      for (const o of autres(salon, id).concat([moi])) envoyer(o.ws, { type: "original", id: id_, de: moi.nom, texte, moi: o === moi });
+      for (const o of autres(salon, id)) {
+        try {
+          const traduit = o.langue === moi.langue ? texte : await traduire(texte, moi.langue, o.langue);
+          const t1 = Date.now();
+          const son = await synthese(traduit, o.langue, moi.hote && moi.voixRemi);
+          const delai = Date.now() - t0 + (Number(m.attente) || 0);
+          envoyer(o.ws, { type: "traduit", id: id_, de: moi.nom, texte: traduit, ...son, delai, tTrad: t1 - t0 });
+          envoyer(ws, { type: "traduit-envoye", id: id_, texte: traduit, delai });
+        } catch (e) {
+          envoyer(ws, { type: "erreur", texte: `Traduction impossible (${e.message}).` });
+        }
+      }
+    }
+  });
+  ws.on("close", () => {
+    if (salon) { salon.membres.delete(id); etat(salon); for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-parti" }); }
+  });
+});
+
+// Ménage : salons vides de plus de 6 h.
+setInterval(() => { for (const [c, s] of salons) if (!s.membres.size && Date.now() - s.cree > 6 * 3600e3) salons.delete(c); }, 600e3);
+
+serveur.listen(PORT, "127.0.0.1", () => console.log(`Salon traduit ${SIMU ? "(SIMULATION) " : ""}sur http://127.0.0.1:${PORT}/`));
