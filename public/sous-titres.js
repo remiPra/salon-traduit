@@ -133,3 +133,15 @@ $("voix").onchange = () => { if (audio) audio.muted = !$("voix").checked; };
 $("go").onclick = () => (pc ? arreter() : demarrer().catch((e) => { arreter(); statut("Micro refusé ou erreur : " + e.message); }));
 
 $("moteur").onchange = () => { if (!pc) $("go").textContent = $("moteur").value === "main" ? "Prendre la parole" : "Démarrer"; };
+
+// ---------- Compteur de coût en direct (estimation au temps d'écoute) ----------
+const TARIF_MIN = { dg: 0.0087, main: 0.0087, oa: 0.034 };
+let debutCout = 0, totalCout = 0, moteurCout = "dg";
+setInterval(() => {
+  const actif = !!pc;
+  if (actif && !debutCout) { debutCout = Date.now(); moteurCout = $("moteur").value; }
+  if (!actif && debutCout) { totalCout += (Date.now() - debutCout) / 60000 * TARIF_MIN[moteurCout]; debutCout = 0; }
+  const enCours = debutCout ? (Date.now() - debutCout) / 60000 * TARIF_MIN[moteurCout] : 0;
+  const c = totalCout + enCours;
+  $("cout").textContent = `Coût de cette session : ${c.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} $ (estimation)`;
+}, 1000);

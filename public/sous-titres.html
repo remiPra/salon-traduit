@@ -10,7 +10,7 @@
 <body>
 <header class="navbarre"><a class="logo" href="/">Salon traduit</a>
 <button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button></header>
-<nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a></nav>
+<nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a><a href="/couts.html">Combien ça coûte</a></nav>
 <script>document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o));document.body.classList.toggle("menu-ouvert",o)}</script>
 <main class="conteneur st">
   <header class="intro"><h1>Sous-titres en direct</h1><p class="sous">Parlez, la traduction s’affiche en grand.</p></header>
@@ -24,6 +24,7 @@
     <label class="case"><input type="checkbox" id="voix"> Entendre la voix traduite (casque)</label>
     <button id="go" class="go principal">Démarrer</button>
   </div>
+  <p id="cout" class="statut" aria-live="polite">Coût de cette session : 0,00 $</p>
   <p id="statut" class="statut">Appuie sur « Démarrer », autorise le micro, puis parle.</p>
   <section class="ecran">
     <p class="petit">Ce que tu dis</p><div id="orig" class="orig" dir="auto"></div>

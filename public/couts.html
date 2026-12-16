@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/nav.css"><link rel="stylesheet" href="/style.css">
+<title>Combien ça coûte</title>
+<style>
+.couts{max-width:820px;margin:0 auto;padding:24px 20px 60px}
+.couts h1{font-size:clamp(30px,5vw,46px);margin:8px 0 6px}
+.carte-cout{background:#fff;border:1px solid #e3e5ee;border-radius:16px;padding:20px;margin:16px 0}
+table{width:100%;border-collapse:collapse;font-size:17px}th,td{text-align:left;padding:10px 6px;border-bottom:1px solid #eceef4}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#6b6a80}
+td.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.calc{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:18px}
+.calc input{width:110px;font-size:18px;padding:10px;border:1px solid #ccd;border-radius:10px;font-family:inherit}
+.note{color:#6b6a80;font-size:15px}
+</style></head>
+<body>
+<header class="navbarre"><a class="logo" href="/">Salon traduit</a>
+<button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button></header>
+<nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a><a href="/couts.html">Combien ça coûte</a></nav>
+<main class="couts">
+  <h1>Combien ça coûte</h1>
+  <p class="note">Prix par minute de parole écoutée, d’après les tarifs publics des services (décembre 2026). Ce sont des estimations : la facture réelle de chaque service fait foi.</p>
+
+  <section class="carte-cout">
+    <h2>Calculer un temps d’écoute</h2>
+    <div class="calc"><label>Durée <input id="min" type="number" min="1" value="120"> minutes</label>
+      <span class="note">(un film ≈ 120 min)</span></div>
+    <table><thead><tr><th>Moteur</th><th>Par minute</th><th>Pour cette durée</th></tr></thead><tbody id="tab"></tbody></table>
+  </section>
+
+  <section class="carte-cout">
+    <h2>Ce qui compose le prix</h2>
+    <table><tbody>
+      <tr><td>Écoute Deepgram (nova-3, en direct)</td><td class="n">≈ 0,0077 $ / min</td></tr>
+      <tr><td>Traduction DeepSeek (par OpenRouter)</td><td class="n">≈ 0,001 $ / min</td></tr>
+      <tr><td>Voix Cartesia (salons seulement, quand l’autre parle)</td><td class="n">≈ 0,04 $ / min de voix</td></tr>
+      <tr><td>OpenAI gpt-realtime-translate (tout en un)</td><td class="n">≈ 0,034 $ / min</td></tr>
+      <tr><td>Whisper chez Groq (secours)</td><td class="n">≈ 0,0007 $ / min</td></tr>
+      <tr><td>Hébergement Render (formule gratuite)</td><td class="n">0 $</td></tr>
+    </tbody></table>
+    <p class="note">Dans un salon, chaque personne qui parle consomme l’écoute et la traduction ; la voix n’est payée que sur ce qui est lu chez l’autre.</p>
+  </section>
+</main>
+<script>
+document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o))};
+const TARIFS=[["Sous-titres Deepgram + DeepSeek",0.0087],["Sous-titres OpenAI direct",0.034],["Salon Deepgram + DeepSeek + voix Cartesia",0.049],["Salon OpenAI direct",0.034]];
+const f=(x)=>x.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:x<0.1?4:2})+" $";
+function maj(){const m=Math.max(0,Number(document.getElementById("min").value)||0);
+document.getElementById("tab").innerHTML=TARIFS.map(([n,t])=>`<tr><td>${n}</td><td class="n">${f(t)}</td><td class="n">${f(t*m)}</td></tr>`).join("");}
+document.getElementById("min").oninput=maj;maj();
+</script>
+</body></html>
