@@ -2,3 +2,4 @@ node_modules/
 controle/
 .env*
 *.log
+salon.log
