@@ -185,6 +185,16 @@ const serveur = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(j));
     } catch { res.writeHead(502); return res.end(JSON.stringify({ erreur: "Écoute indisponible." })); }
   }
+  if (req.method === "POST" && u.pathname === "/api/jeton-solo") {
+    const l = u.searchParams.get("langue");
+    if (!connecte(req)) { res.writeHead(401); return res.end("{}"); }
+    if (!LANGUES[l] || SIMU) { res.writeHead(404); return res.end("{}"); }
+    try {
+      const j = await jetonOpenAI(l, "solo");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(j));
+    } catch (e) { console.error("jeton solo :", e.message); res.writeHead(502); return res.end(JSON.stringify({ erreur: "Traduction indisponible." })); }
+  }
   if (req.method === "POST" && u.pathname === "/api/jeton-openai") {
     const c = u.searchParams.get("salon") || "", s = salons.get(c), l = u.searchParams.get("langue");
     if (!s || s.mode !== "openai" || !LANGUES[l] || SIMU) { res.writeHead(404); return res.end("{}"); }

@@ -8,6 +8,11 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<link rel="stylesheet" href="/nav.css">
+<header class="barre"><a class="logo" href="/">Salon traduit</a>
+<button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false"><span></span><span></span><span></span></button></header>
+<nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a></nav>
+<script>document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o))}</script>
 <main>
   <header><h1>Salon traduit</h1><p class="sous">Chacun parle sa langue, l'autre l'entend traduit.</p></header>
 
