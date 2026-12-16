@@ -5,7 +5,63 @@ burger.onclick = () => { const o = menu.hidden; menu.hidden = !o; burger.setAttr
 let pc = null, flux = null, audio = null;
 const statut = (t) => ($("statut").textContent = t);
 function garder(div) { if (div.textContent.length > 1500) div.textContent = div.textContent.slice(-1200); div.scrollTop = div.scrollHeight; }
+// ---------- Mode Deepgram : le français s'écrit tout de suite, la traduction suit en continu ----------
+const LANGUE_DG = { fr: "fr", en: "en", es: "es" };
+let dg = null, rec = null, garde = null;
+let fixeTrad = "", enCours = "", vol = false, attente = null;
+async function traduireTexte(texte) {
+  const r = await fetch("/api/traduire-solo", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texte, de: $("source").value, vers: $("langue").value }) });
+  return (await r.json().catch(() => ({}))).texte || "";
+}
+function afficher(provisoire) { $("trad").textContent = fixeTrad + (provisoire ? provisoire : ""); garder($("trad")); }
+async function traduireProvisoire(texte) {
+  if (vol) { attente = texte; return; }
+  vol = true;
+  try { const t = await traduireTexte(texte); if (texte === enCours) afficher(t); } catch {}
+  vol = false;
+  if (attente && attente === enCours) { const a = attente; attente = null; traduireProvisoire(a); } else attente = null;
+}
+async function demarrerDeepgram() {
+  const r = await fetch("/api/dg-solo", { method: "POST" });
+  if (r.status === 401) { location.href = "/entrer.html"; return; }
+  const j = await r.json().catch(() => ({}));
+  if (!j.jeton) return statut("Écoute indisponible, réessaie.");
+  flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const q = new URLSearchParams({ model: "nova-3", language: LANGUE_DG[$("source").value], interim_results: "true", endpointing: "300",
+    smart_format: "true", punctuate: "true", mip_opt_out: "true" });
+  dg = new WebSocket(`${j.ws}://${j.hote}?${q}`, ["bearer", j.jeton]);
+  garde = setInterval(() => { if (dg && dg.readyState === 1) dg.send(JSON.stringify({ type: "KeepAlive" })); }, 8000);
+  let fixeOrig = "";
+  dg.onopen = () => {
+    rec = new MediaRecorder(flux, { mimeType: "audio/webm;codecs=opus" });
+    rec.ondataavailable = (e) => { if (e.data.size && dg.readyState === 1) dg.send(e.data); };
+    rec.start(100);
+    statut("C'est parti : parle, la traduction s'écrit en dessous.");
+  };
+  dg.onmessage = async (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type !== "Results") return;
+    const t = m.channel?.alternatives?.[0]?.transcript || "";
+    if (!t) return;
+    if (m.is_final) {
+      fixeOrig += t + " "; enCours = "";
+      $("orig").textContent = fixeOrig; garder($("orig"));
+      const tr = await traduireTexte(t).catch(() => "");
+      fixeTrad += tr + " "; afficher("");
+    } else {
+      enCours = t;
+      $("orig").textContent = fixeOrig + t; garder($("orig"));
+      traduireProvisoire(t);
+    }
+  };
+  dg.onclose = () => { if (pc === "dg") arreter(); };
+  pc = "dg";
+  $("go").textContent = "Arrêter"; $("go").classList.add("stop");
+}
 async function demarrer() {
+  $("orig").textContent = ""; $("trad").textContent = ""; fixeTrad = ""; enCours = "";
+  if ($("moteur").value === "dg") return demarrerDeepgram();
   statut("Connexion…");
   const r = await fetch(`/api/jeton-solo?langue=${$("langue").value}`, { method: "POST" });
   if (r.status === 401) { location.href = "/entrer.html"; return; }
@@ -35,7 +91,9 @@ async function demarrer() {
   $("go").textContent = "Arrêter"; $("go").classList.add("stop");
 }
 function arreter() {
-  if (pc) pc.close(); pc = null;
+  if (pc && pc !== "dg") pc.close();
+  const p = pc; pc = null;
+  if (p === "dg") { try { rec && rec.stop(); } catch {} clearInterval(garde); if (dg && dg.readyState <= 1) dg.close(); dg = null; }
   if (flux) flux.getTracks().forEach((t) => t.stop()); flux = null;
   $("go").textContent = "Démarrer"; $("go").classList.remove("stop"); statut("Arrêté.");
 }

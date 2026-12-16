@@ -185,6 +185,20 @@ const serveur = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(j));
     } catch { res.writeHead(502); return res.end(JSON.stringify({ erreur: "Écoute indisponible." })); }
   }
+  if (req.method === "POST" && (u.pathname === "/api/dg-solo" || u.pathname === "/api/traduire-solo")) {
+    if (!connecte(req)) { res.writeHead(401); return res.end("{}"); }
+    try {
+      if (u.pathname === "/api/dg-solo") {
+        const j = await jetonDeepgram();
+        res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(j));
+      }
+      let corps = ""; for await (const b of req) { corps += b; if (corps.length > 4000) break; }
+      const { texte, de, vers } = JSON.parse(corps || "{}");
+      if (!texte || !LANGUES[de] || !LANGUES[vers]) { res.writeHead(400); return res.end("{}"); }
+      const t = de === vers ? texte : await traduire(String(texte).slice(0, 600), de, vers);
+      res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ texte: t }));
+    } catch (e) { console.error("solo :", e.message); res.writeHead(502); return res.end("{}"); }
+  }
   if (req.method === "POST" && u.pathname === "/api/jeton-solo") {
     const l = u.searchParams.get("langue");
     if (!connecte(req)) { res.writeHead(401); return res.end("{}"); }

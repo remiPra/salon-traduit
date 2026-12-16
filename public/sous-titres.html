@@ -6,6 +6,10 @@
 <nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a></nav>
 <main class="st">
   <div class="reglages">
+    <label>Moteur
+      <select id="moteur"><option value="dg">Deepgram + DeepSeek (plus vif)</option><option value="oa">OpenAI direct</option></select></label>
+    <label>Je parle
+      <select id="source"><option value="fr">français</option><option value="en">anglais</option><option value="es">espagnol</option></select></label>
     <label>Je veux lire en
       <select id="langue"><option value="en">anglais</option><option value="es">espagnol</option><option value="fr">français</option></select></label>
     <label class="case"><input type="checkbox" id="voix"> Entendre la voix traduite (casque)</label>
