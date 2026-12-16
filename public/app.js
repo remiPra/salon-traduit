@@ -72,10 +72,14 @@ function connecter(nom, langue) {
     if (m.type === "membres") statut(m.liste.length < 2 ? "En attente de l'autre personne..." : `En ligne : ${m.liste.map((x) => `${x.nom} (${x.langue})`).join(", ")}`);
     if (m.type === "bienvenue") {
       MODE = m.mode || "chaine";
-      $("mode-actif").textContent = MODE === "openai" ? "Mode : OpenAI direct (gpt-realtime-translate)" : "Mode : Deepgram + DeepSeek + Cartesia";
-      if (MODE === "chaine") ecouter(langue); else $("case-voix").hidden = true;
+      $("mode-actif").textContent = MODE === "openai" ? "Mode : OpenAI direct (gpt-realtime-translate)" : MODE === "main" ? "Mode : chacun son tour (Whisper + DeepSeek + Cartesia)" : "Mode : Deepgram + DeepSeek + Cartesia";
+      if (MODE === "chaine") ecouter(langue);
+      else if (MODE === "main") preparerMain(langue);
+      else $("case-voix").hidden = true;
       if (m.initiateur) demarrerVideo(true);
     }
+    if (m.type === "main") majMain(m);
+    if (m.type === "chat") ajouterChat(m);
     if (m.type === "vad") { if (m.debut) vadAutre.debut = m.debut; if (m.fin) vadAutre.fin = m.fin; }
     if (m.type === "pair-arrive") demarrerVideo(false);
     if (m.type === "pair-parti") { statut("L'autre personne est partie."); if (pc) { pc.close(); pc = null; } }
@@ -109,6 +113,7 @@ function jouerSuivant() {
   lecture = true; appliquerMicro();
   const a = new Audio(`data:${m.mime};base64,${m.audio}`);
   a.onplaying = () => noterDelai(Date.now());
+  if (window.__sonSession && ctxSession) { try { const src = ctxSession.createMediaElementSource(a); src.connect(window.__sonSession); src.connect(ctxSession.destination); } catch {} }
   a.onended = a.onerror = () => setTimeout(jouerSuivant, 150);
   a.play().catch(() => setTimeout(jouerSuivant, 150));
 }
@@ -272,3 +277,107 @@ async function basculerEcran() {
   } catch { /* partage refusé */ }
 }
 document.getElementById("ecran")?.addEventListener("click", basculerEcran);
+
+// ---------- Mode « chacun son tour » : on prend la main, on parle, on rend la main ----------
+let enreg = null, morceauxMain = [], langueMain = "fr", jAiLaMain = false, mainAutre = null, enAttente = false;
+function preparerMain(langue) {
+  langueMain = langue;
+  const b = $("main-bouton"); b.hidden = false;
+  b.onclick = () => {
+    if (jAiLaMain) return finirParole();
+    if (enAttente) { ws.send(JSON.stringify({ type: "main", prendre: false })); return; } // annuler la demande
+    ws.send(JSON.stringify({ type: "main", prendre: true }));
+  };
+}
+function majMain(m) {
+  const b = $("main-bouton");
+  mainAutre = m.nom && !m.moi ? m.nom : null;
+  if (m.moi && !jAiLaMain) commencerParole();
+  enAttente = !!m.attente;
+  b.disabled = false;
+  if (jAiLaMain) return;
+  if (mainAutre && enAttente) { b.textContent = `Demande envoyée : à toi après ${mainAutre} (rappuie pour annuler)`; b.classList.add("attente"); }
+  else if (mainAutre) { b.textContent = `${mainAutre} parle : demander la parole`; b.classList.remove("attente"); }
+  else { b.textContent = "Prendre la parole"; b.classList.remove("attente"); }
+}
+function commencerParole() {
+  jAiLaMain = true; morceauxMain = [];
+  const audio = new MediaStream(flux.getAudioTracks().map((t) => { t.enabled = true; return t; }));
+  enreg = new MediaRecorder(audio, { mimeType: "audio/webm;codecs=opus" });
+  enreg.ondataavailable = (e) => e.data.size && morceauxMain.push(e.data);
+  enreg.onstop = envoyerParole;
+  enreg.start();
+  $("main-bouton").classList.remove("attente");
+  if (navigator.vibrate) navigator.vibrate(150);
+  $("main-bouton").textContent = "J’ai fini"; $("main-bouton").classList.add("en-cours");
+  statut("Tu as la parole : parle, puis appuie sur « J’ai fini ».");
+}
+function finirParole() {
+  jAiLaMain = false;
+  if (enreg && enreg.state !== "inactive") enreg.stop();
+  ws.send(JSON.stringify({ type: "main", prendre: false }));
+  $("main-bouton").textContent = "Prendre la parole"; $("main-bouton").classList.remove("en-cours");
+}
+async function envoyerParole() {
+  const blob = new Blob(morceauxMain, { type: "audio/webm" });
+  if (blob.size < 2000) return statut("Trop court, rien envoyé.");
+  statut("Transcription…");
+  const r = await fetch(`/api/transcrire?salon=${SALON}&langue=${langueMain}`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
+  const d = await r.json().catch(() => ({}));
+  if (!d.texte) return statut("Je n’ai rien compris, recommence.");
+  statut("Envoyé.");
+  ws.send(JSON.stringify({ type: "phrase", texte: d.texte, attente: 0 }));
+}
+
+// ---------- Chat écrit, traduit pour l'autre ----------
+const journal = []; // tout ce qui se dit, pour le téléchargement en texte
+function ajouterChat(m) {
+  const li = document.createElement("li"); li.className = "chat-ligne" + (m.moi ? " moi" : "");
+  li.innerHTML = `<div class="qui"></div><div class="trad"></div><div class="orig"></div>`;
+  li.querySelector(".qui").textContent = `💬 ${m.de}`;
+  li.querySelector(".trad").textContent = m.texte;
+  if (m.original && m.original !== m.texte) li.querySelector(".orig").textContent = m.original;
+  $("fil").prepend(li);
+  journal.push(`[${new Date().toLocaleTimeString()}] (écrit) ${m.de} : ${m.texte}${m.original && m.original !== m.texte ? `  (original : ${m.original})` : ""}`);
+}
+$("chat")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = $("chat-texte").value.trim(); if (!t || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ type: "chat", texte: t })); $("chat-texte").value = "";
+});
+
+// ---------- Téléchargement de la conversation en texte ----------
+$("texte-dl")?.addEventListener("click", () => {
+  const lignes = [...$("fil").children].reverse().map((li) => {
+    const q = li.querySelector(".qui")?.textContent || "", o = li.querySelector(".orig")?.textContent || "", t = li.querySelector(".trad")?.textContent || "";
+    return `${q} : ${o}${t && t !== o ? `\n   -> ${t}` : ""}`;
+  });
+  const b = new Blob([`Salon ${SALON}, ${new Date().toLocaleString()}\n\n` + lignes.join("\n")], { type: "text/plain;charset=utf-8" });
+  telecharger(b, `conversation-${SALON}.txt`);
+});
+function telecharger(blob, nom) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+// ---------- Enregistrement de la session (comme Meet) : image de l'autre + les deux voix, en local ----------
+let enregSession = null, morceauxSession = [], ctxSession = null;
+$("enregistrer")?.addEventListener("click", () => {
+  const b = $("enregistrer");
+  if (enregSession) { enregSession.stop(); return; }
+  ctxSession = new AudioContext(); const dest = ctxSession.createMediaStreamDestination();
+  const brancher = (s) => { if (s && s.getAudioTracks().length) ctxSession.createMediaStreamSource(new MediaStream(s.getAudioTracks())).connect(dest); };
+  brancher(flux);
+  brancher($("v-autre").srcObject);
+  window.__sonSession = dest; // les voix traduites jouées sont aussi branchées ici (voir jouerSuivant)
+  const image = ($("v-autre").srcObject?.getVideoTracks() || [])[0] || (partage) || flux.getVideoTracks()[0];
+  const pistes = [...dest.stream.getAudioTracks()]; if (image) pistes.unshift(image);
+  morceauxSession = [];
+  enregSession = new MediaRecorder(new MediaStream(pistes), { mimeType: image ? "video/webm" : "audio/webm" });
+  enregSession.ondataavailable = (e) => e.data.size && morceauxSession.push(e.data);
+  enregSession.onstop = () => {
+    telecharger(new Blob(morceauxSession, { type: enregSession.mimeType }), `session-${SALON}-${Date.now()}.webm`);
+    enregSession = null; window.__sonSession = null; ctxSession.close();
+    b.textContent = "● Enregistrer la session"; b.classList.remove("en-cours");
+  };
+  enregSession.start(1000);
+  b.textContent = "■ Arrêter l’enregistrement"; b.classList.add("en-cours");
+  statut("Enregistrement en cours (gardé sur ton appareil, pas sur le serveur). Préviens l’autre personne.");
+});

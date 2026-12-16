@@ -60,8 +60,10 @@ async function demarrerDeepgram() {
   $("go").textContent = "Arrêter"; $("go").classList.add("stop");
 }
 async function demarrer() {
-  $("orig").textContent = ""; $("trad").textContent = ""; fixeTrad = ""; enCours = "";
+  if ($("moteur").value !== "main") { $("orig").textContent = ""; $("trad").textContent = ""; fixeTrad = ""; }
+  enCours = "";
   if ($("moteur").value === "dg") return demarrerDeepgram();
+  if ($("moteur").value === "main") return demarrerMain();
   statut("Connexion…");
   const r = await fetch(`/api/jeton-solo?langue=${$("langue").value}`, { method: "POST" });
   if (r.status === 401) { location.href = "/entrer.html"; return; }
@@ -90,7 +92,34 @@ async function demarrer() {
   statut("C'est parti : parle, la traduction s'écrit en dessous.");
   $("go").textContent = "Arrêter"; $("go").classList.add("stop");
 }
+// ---------- Mode « je prends la main » : j'enregistre, puis Whisper transcrit et DeepSeek traduit ----------
+let enreg = null, morceaux = [];
+async function demarrerMain() {
+  flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  morceaux = [];
+  enreg = new MediaRecorder(flux, { mimeType: "audio/webm;codecs=opus" });
+  enreg.ondataavailable = (e) => e.data.size && morceaux.push(e.data);
+  enreg.onstop = async () => {
+    flux.getTracks().forEach((t) => t.stop()); flux = null;
+    const blob = new Blob(morceaux, { type: "audio/webm" });
+    if (blob.size < 2000) return statut("Trop court.");
+    statut("Transcription…");
+    const r = await fetch(`/api/transcrire?langue=${$("source").value}`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
+    if (r.status === 401) { location.href = "/entrer.html"; return; }
+    const d = await r.json().catch(() => ({}));
+    if (!d.texte) return statut("Rien compris, recommence.");
+    $("orig").textContent += ($("orig").textContent ? "\n" : "") + d.texte; garder($("orig"));
+    statut("Traduction…");
+    const tr = await traduireTexte(d.texte).catch(() => "");
+    fixeTrad += (fixeTrad ? "\n" : "") + tr; afficher(""); statut("Appuie sur « Prendre la parole » pour continuer.");
+  };
+  enreg.start();
+  pc = "main";
+  $("go").textContent = "J’ai fini"; $("go").classList.add("stop");
+  statut("Tu as la parole : parle, puis appuie sur « J’ai fini ».");
+}
 function arreter() {
+  if (pc === "main") { pc = null; if (enreg && enreg.state !== "inactive") enreg.stop(); $("go").textContent = "Prendre la parole"; $("go").classList.remove("stop"); return; }
   if (pc && pc !== "dg") pc.close();
   const p = pc; pc = null;
   if (p === "dg") { try { rec && rec.stop(); } catch {} clearInterval(garde); if (dg && dg.readyState <= 1) dg.close(); dg = null; }
@@ -99,3 +128,5 @@ function arreter() {
 }
 $("voix").onchange = () => { if (audio) audio.muted = !$("voix").checked; };
 $("go").onclick = () => (pc ? arreter() : demarrer().catch((e) => { arreter(); statut("Micro refusé ou erreur : " + e.message); }));
+
+$("moteur").onchange = () => { if (!pc) $("go").textContent = $("moteur").value === "main" ? "Prendre la parole" : "Démarrer"; };

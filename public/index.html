@@ -19,6 +19,7 @@
   <section id="accueil" hidden>
     <fieldset class="modes"><legend>Moteur de traduction</legend>
       <label class="case"><input type="radio" name="mode" value="chaine" checked> Deepgram + DeepSeek + Cartesia (serveurs UE pour l'écoute, voix clonée possible)</label>
+      <label class="case"><input type="radio" name="mode" value="main"> Chacun son tour : on appuie pour prendre la parole, on rappuie quand on a fini (Whisper + DeepSeek + Cartesia)</label>
       <label class="case"><input type="radio" name="mode" value="openai"> OpenAI direct (gpt-realtime-translate, voix d'OpenAI, plus rapide)</label>
     </fieldset>
     <button id="creer" class="principal">Créer un salon</button>
@@ -47,10 +48,16 @@
     <p id="statut" class="statut">Connexion...</p>
     <p id="delai-mesure" class="delai-mesure"></p>
     <div class="barre">
+      <button id="main-bouton" class="principal parole" hidden style="cursor:pointer">Prendre la parole</button>
       <button id="micro" class="principal">Couper le micro</button>
       <button id="ecran" class="principal" style="cursor:pointer">Partager l’écran</button>
       <label class="case"><input type="checkbox" id="anti-echo" checked> Couper mon micro pendant la voix traduite</label>
     </div>
+    <div class="barre">
+      <button id="enregistrer" class="principal" style="cursor:pointer">● Enregistrer la session</button>
+      <button id="texte-dl" class="principal" style="cursor:pointer">Télécharger la conversation (texte)</button>
+    </div>
+    <form id="chat" class="chat"><input id="chat-texte" maxlength="500" placeholder="Écrire un message (traduit pour l’autre)" autocomplete="off"><button class="principal" style="cursor:pointer">Envoyer</button></form>
     <p id="interim" class="interim"></p>
     <ol id="fil" class="fil"></ol>
   </section>

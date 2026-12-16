@@ -24,3 +24,7 @@ video{width:100%;background:#111;border-radius:10px;aspect-ratio:4/3;object-fit:
 .fil li.moi{background:#eef3ff}
 .fil .qui{font-size:.8rem;color:#5b5f68}.fil .trad{font-weight:600;margin-top:4px}.fil .delai{font-size:.75rem;color:#888}
 .modes{border:1px solid #c9c6bd;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}.mode-actif{margin:0;font-weight:600}.delai-mesure{margin:0;font-size:.9rem;color:#5b3a8e}
+
+.parole{font-size:20px;padding:16px 28px}.parole.en-cours{background:#c0262d}.parole:disabled{opacity:.6;cursor:not-allowed}
+.parole.attente{background:#e08a00}
+.chat{display:flex;gap:8px;margin:12px 0}.chat input{flex:1;font-size:17px;padding:10px;border:1px solid #ccd;border-radius:8px}.chat-ligne .qui{color:#1F2EE8}.principal.en-cours{background:#c0262d}

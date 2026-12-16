@@ -53,6 +53,7 @@ if (!SIMU) {
   cles.deepgram = typeof dg === "string" ? dg : "";
   cles.cartesia = typeof ca === "string" ? ca : "";
   const oa = process.env.OPENAI_API_KEY || coffre("OPENAI", "api_key");
+  cles.groq = process.env.GROQ_API_KEY || ""; // mode « je prends la main » : Whisper chez Groq
   cles.openai = typeof oa === "string" ? oa : ""; // facultatif : seulement pour le mode « OpenAI direct »
   const manque = Object.entries(cles).filter(([k]) => k !== "openai").filter(([, v]) => !v).map(([k]) => k);
   if (manque.length) { console.error(`ARRÊT : clé(s) introuvable(s) : ${manque.join(", ")}.`); process.exit(1); }
@@ -70,6 +71,19 @@ async function jetonDeepgram() {
   return { jeton: g.access_token, hote: `${DG_HOTE}/v1/listen`, ws: "wss" };
 }
 
+async function transcrire(audio, type, langue) {
+  if (SIMU) return "texte de simulation";
+  if (!cles.groq) throw new Error("clé Groq absente");
+  const f = new FormData();
+  f.append("file", new Blob([audio], { type: type || "audio/webm" }), "parole.webm");
+  f.append("model", "whisper-large-v3-turbo");
+  if (LANGUES[langue]) f.append("language", langue);
+  f.append("response_format", "json");
+  const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${cles.groq}` }, body: f });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Groq ${r.status}`);
+  return String(d.text || "").trim();
+}
 async function traduire(texte, de, vers) {
   if (SIMU) return `[${vers}] ${texte}`;
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -171,7 +185,7 @@ const serveur = http.createServer(async (req, res) => {
   if (req.method === "POST" && u.pathname === "/api/salon" && !connecte(req)) { res.writeHead(401); return res.end("{}"); }
   if (req.method === "POST" && u.pathname === "/api/salon") {
     const c = code(), hote = crypto.randomBytes(12).toString("hex");
-    const mode = u.searchParams.get("mode") === "openai" ? "openai" : "chaine";
+    const mode = ["openai", "main"].includes(u.searchParams.get("mode")) ? u.searchParams.get("mode") : "chaine";
     salons.set(c, { hote, mode, membres: new Map(), cree: Date.now() });
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ code: c, hote }));
@@ -184,6 +198,16 @@ const serveur = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify(j));
     } catch { res.writeHead(502); return res.end(JSON.stringify({ erreur: "Écoute indisponible." })); }
+  }
+  if (req.method === "POST" && u.pathname === "/api/transcrire") {
+    const salonOk = salons.has(u.searchParams.get("salon") || "");
+    if (!salonOk && !connecte(req)) { res.writeHead(401); return res.end("{}"); }
+    const morceaux = []; let taille = 0;
+    for await (const b of req) { taille += b.length; if (taille > 8e6) { res.writeHead(413); return res.end("{}"); } morceaux.push(b); }
+    try {
+      const texte = await transcrire(Buffer.concat(morceaux), req.headers["content-type"], u.searchParams.get("langue"));
+      res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ texte }));
+    } catch (e) { console.error("transcrire :", e.message); res.writeHead(502); return res.end("{}"); }
   }
   if (req.method === "POST" && (u.pathname === "/api/dg-solo" || u.pathname === "/api/traduire-solo")) {
     if (!connecte(req)) { res.writeHead(401); return res.end("{}"); }
@@ -254,6 +278,10 @@ fauxDg.on("connection", (ws, u) => {
   });
 });
 
+function diffuserMain(salon) {
+  const qui = salon.main ? salon.membres.get(salon.main)?.nom : null;
+  for (const [k, o] of salon.membres) envoyer(o.ws, { type: "main", nom: qui, moi: k === salon.main, attente: (salon.file || []).includes(k) });
+}
 wss.on("connection", (ws) => {
   const id = crypto.randomUUID();
   let salon = null, moi = null;
@@ -276,6 +304,30 @@ wss.on("connection", (ws) => {
     if (m.type === "interim") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "interim", de: moi.nom, texte: String(m.texte).slice(0, 500) }); return; }
     if (m.type === "vad") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "vad", debut: Number(m.debut) || 0, fin: Number(m.fin) || 0 }); return; }
     if (m.type === "voix") { if (moi.hote) moi.voixRemi = !!m.remi; return; }
+    if (m.type === "chat") {
+      const texte = String(m.texte || "").trim().slice(0, 500);
+      if (!texte) return;
+      const id_ = crypto.randomUUID();
+      envoyer(ws, { type: "chat", id: id_, de: moi.nom, texte, moi: true });
+      for (const o of autres(salon, id)) {
+        let traduit = texte;
+        try { if (o.langue !== moi.langue) traduit = await traduire(texte, moi.langue, o.langue); } catch {}
+        envoyer(o.ws, { type: "chat", id: id_, de: moi.nom, texte: traduit, original: texte, moi: false });
+      }
+      return;
+    }
+    if (m.type === "main") {
+      salon.file ||= [];
+      if (m.prendre) {
+        if (salon.main && salon.main !== id && salon.membres.has(salon.main)) { if (!salon.file.includes(id)) salon.file.push(id); }
+        else salon.main = id;
+      } else if (salon.main === id) {
+        salon.main = null;
+        while (salon.file.length && !salon.main) { const n = salon.file.shift(); if (salon.membres.has(n)) salon.main = n; }
+      } else salon.file = salon.file.filter((x) => x !== id);
+      diffuserMain(salon);
+      return;
+    }
     if (m.type === "phrase") {
       const texte = String(m.texte || "").trim().slice(0, 1000);
       if (!texte) return;
@@ -297,7 +349,7 @@ wss.on("connection", (ws) => {
     }
   });
   ws.on("close", () => {
-    if (salon) { salon.membres.delete(id); etat(salon); for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-parti" }); }
+    if (salon) { salon.membres.delete(id); salon.file = (salon.file || []).filter((x) => x !== id); if (salon.main === id) { salon.main = salon.file.shift() || null; diffuserMain(salon); } etat(salon); for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-parti" }); }
   });
 });
 
