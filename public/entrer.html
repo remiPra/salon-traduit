@@ -1,6 +1,25 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Salon traduit</title><link rel="stylesheet" href="/style.css"></head>
-<body><main style="max-width:360px;margin:15vh auto;padding:0 20px;font-family:system-ui">
-<h1>Salon traduit</h1><p id="faux" hidden style="color:#c00">Mot de passe incorrect.</p>
-<form method="post" action="/api/entrer"><label>Mot de passe<br><input name="mdp" type="password" autofocus style="width:100%;padding:12px;font-size:18px"></label>
-<button style="margin-top:12px;padding:12px 20px;font-size:18px;cursor:pointer">Entrer</button></form></main>
-<script>if(location.search.includes("faux"))document.getElementById("faux").hidden=false</script></body></html>
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/nav.css"><link rel="stylesheet" href="/style.css">
+<title>Salon traduit</title>
+</head>
+<body>
+<header class="navbarre"><a class="logo" href="/">Salon traduit</a>
+<button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button></header>
+<nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a></nav>
+<script>document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o));document.body.classList.toggle("menu-ouvert",o)}</script>
+<main class="conteneur etroit">
+  <form class="carte" method="post" action="/api/entrer">
+    <h1>Salon traduit</h1>
+    <p id="faux" class="erreur" hidden>Mot de passe incorrect.</p>
+    <label class="champ">Mot de passe <input name="mdp" type="password" autofocus autocomplete="current-password"></label>
+    <button class="principal">Entrer</button>
+  </form>
+</main>
+<script>if(location.search.includes("faux"))document.getElementById("faux").hidden=false</script>
+</body>
+</html>

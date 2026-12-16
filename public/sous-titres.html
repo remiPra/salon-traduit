@@ -1,19 +1,28 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Sous-titres en direct</title><link rel="stylesheet" href="/nav.css"></head>
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/nav.css"><link rel="stylesheet" href="/style.css">
+<title>Sous-titres en direct</title>
+</head>
 <body>
 <header class="navbarre"><a class="logo" href="/">Salon traduit</a>
-<button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false"><span></span><span></span><span></span></button></header>
+<button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button></header>
 <nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a></nav>
-<main class="st">
-  <div class="reglages">
-    <label>Moteur
-      <select id="moteur"><option value="dg">Deepgram + DeepSeek (plus vif)</option><option value="oa">OpenAI direct</option><option value="main">Je prends la main (Whisper)</option></select></label>
-    <label>Je parle
+<script>document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o));document.body.classList.toggle("menu-ouvert",o)}</script>
+<main class="conteneur st">
+  <header class="intro"><h1>Sous-titres en direct</h1><p class="sous">Parlez, la traduction s’affiche en grand.</p></header>
+  <div class="reglages carte">
+    <label class="champ">Moteur
+      <select id="moteur"><option value="dg">Deepgram + DeepSeek (plus vif)</option><option value="oa">OpenAI direct</option><option value="main">Je prends la main</option></select></label>
+    <label class="champ">Je parle
       <select id="source"><option value="fr">français</option><option value="en">anglais</option><option value="es">espagnol</option><option value="zh">chinois</option><option value="ar">arabe</option></select></label>
-    <label>Je veux lire en
+    <label class="champ">Je veux lire en
       <select id="langue"><option value="en">anglais</option><option value="es">espagnol</option><option value="fr">français</option><option value="zh">chinois</option><option value="ar">arabe</option></select></label>
     <label class="case"><input type="checkbox" id="voix"> Entendre la voix traduite (casque)</label>
-    <button id="go" class="go">Démarrer</button>
+    <button id="go" class="go principal">Démarrer</button>
   </div>
   <p id="statut" class="statut">Appuie sur « Démarrer », autorise le micro, puis parle.</p>
   <section class="ecran">
@@ -21,4 +30,6 @@
     <p class="petit">Traduction</p><div id="trad" class="trad" dir="auto"></div>
   </section>
 </main>
-<script src="/sous-titres.js"></script></body></html>
+<script src="/sous-titres.js"></script>
+</body>
+</html>

@@ -1,35 +1,34 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/nav.css"><link rel="stylesheet" href="/style.css">
 <title>Salon traduit</title>
-<link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<link rel="stylesheet" href="/nav.css">
+<body class="page-salon">
 <header class="navbarre"><a class="logo" href="/">Salon traduit</a>
-<button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false"><span></span><span></span><span></span></button></header>
+<button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button></header>
 <nav class="menu" id="menu" hidden><a href="/">Créer un salon</a><a href="/sous-titres.html">Sous-titres en direct</a></nav>
-<script>document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o))}</script>
-<main>
-  <header><h1>Salon traduit</h1><p class="sous">Chacun parle sa langue, l'autre l'entend traduit.</p></header>
+<script>document.getElementById("burger").onclick=()=>{const m=document.getElementById("menu"),o=m.hidden;m.hidden=!o;document.getElementById("burger").setAttribute("aria-expanded",String(o));document.body.classList.toggle("menu-ouvert",o)}</script>
+<main class="conteneur">
+  <header class="intro"><h1>Salon traduit</h1><p class="sous">Chacun parle sa langue, l’autre l’entend traduit.</p></header>
 
-  <section id="accueil" hidden>
+  <section id="accueil" class="carte" hidden>
     <fieldset class="modes"><legend>Moteur de traduction</legend>
-      <label class="case"><input type="radio" name="mode" value="chaine" checked> Deepgram + DeepSeek + Cartesia (serveurs UE pour l'écoute, voix clonée possible)</label>
-      <label class="case"><input type="radio" name="mode" value="main"> Chacun son tour : on appuie pour prendre la parole, on rappuie quand on a fini (Whisper + DeepSeek + Cartesia)</label>
-      <label class="case"><input type="radio" name="mode" value="openai"> OpenAI direct (gpt-realtime-translate, voix d'OpenAI, plus rapide)</label>
+      <label class="choix"><input type="radio" name="mode" value="chaine" checked><span><strong>Conversation libre</strong><small>Deepgram, DeepSeek et Cartesia. Écoute sur serveurs UE, voix clonée possible.</small></span></label>
+      <label class="choix"><input type="radio" name="mode" value="main"><span><strong>Chacun son tour</strong><small>On appuie pour prendre la parole, on rappuie quand on a fini. Texte pas à pas avec Deepgram, puis DeepSeek et Cartesia.</small></span></label>
+      <label class="choix"><input type="radio" name="mode" value="openai"><span><strong>OpenAI direct</strong><small>gpt-realtime-translate, voix d’OpenAI, plus rapide.</small></span></label>
     </fieldset>
     <button id="creer" class="principal">Créer un salon</button>
     <p class="aide">Vous recevrez un lien à envoyer à la personne avec qui vous voulez parler.</p>
   </section>
 
-  <section id="entree" hidden>
-    <p class="aide">Salon <strong id="code-salon"></strong></p>
-    <label>Votre prénom <input id="nom" maxlength="30" autocomplete="given-name"></label>
-    <label>Votre langue
+  <section id="entree" class="carte" hidden>
+    <p class="etiquette">Salon <strong id="code-salon"></strong></p>
+    <label class="champ">Votre prénom <input id="nom" maxlength="30" autocomplete="given-name"></label>
+    <label class="champ">Votre langue
       <select id="langue"><option value="fr">Français</option><option value="en">English</option><option value="es">Español</option><option value="zh">中文</option><option value="ar">العربية</option></select>
     </label>
     <label class="case" id="case-voix" hidden><input type="checkbox" id="voix-remi" checked> Utiliser ma voix clonée (hôte seulement)</label>
@@ -39,27 +38,38 @@
   </section>
 
   <section id="salon" hidden>
-    <div id="lien-bloc" hidden>
-      <p class="aide">Lien à envoyer :</p>
-      <div class="lien"><input id="lien" readonly><button id="copier">Copier</button></div>
+    <div id="lien-bloc" class="lien-bloc" hidden>
+      <p class="etiquette">Lien à envoyer</p>
+      <div class="lien"><input id="lien" readonly aria-label="Lien du salon"><button id="copier">Copier</button></div>
     </div>
-    <div class="videos"><video id="v-autre" autoplay playsinline></video><video id="v-moi" autoplay playsinline muted></video></div>
-    <p id="mode-actif" class="mode-actif"></p>
-    <p id="statut" class="statut">Connexion...</p>
-    <p id="delai-mesure" class="delai-mesure"></p>
-    <div class="barre">
-      <button id="main-bouton" class="principal parole" hidden style="cursor:pointer">Prendre la parole</button>
-      <button id="micro" class="principal">Couper le micro</button>
-      <button id="ecran" class="principal" style="cursor:pointer">Partager l’écran</button>
-      <label class="case"><input type="checkbox" id="anti-echo" checked> Couper mon micro pendant la voix traduite</label>
+    <div class="scene">
+      <div class="colonne-video">
+        <div class="videos"><video id="v-autre" autoplay playsinline></video><video id="v-moi" autoplay playsinline muted></video></div>
+        <div class="infos">
+          <p id="mode-actif" class="mode-actif"></p>
+          <p id="statut" class="statut">Connexion...</p>
+          <p id="delai-mesure" class="delai-mesure"></p>
+        </div>
+        <div class="barre commandes">
+          <button id="main-bouton" class="principal parole" hidden>Prendre la parole</button>
+          <div class="secondaires">
+            <button id="micro" class="principal">Couper le micro</button>
+            <button id="ecran" class="principal">Partager l’écran</button>
+          </div>
+          <label class="case"><input type="checkbox" id="anti-echo" checked> Couper mon micro pendant la voix traduite</label>
+        </div>
+        <div class="barre outils">
+          <button id="enregistrer" class="principal">Enregistrer la session</button>
+          <button id="texte-dl" class="principal">Télécharger la conversation (texte)</button>
+        </div>
+      </div>
+      <div class="colonne-fil">
+        <h2 class="titre-fil">Conversation</h2>
+        <p id="interim" class="interim"></p>
+        <ol id="fil" class="fil"></ol>
+        <form id="chat" class="chat"><input id="chat-texte" maxlength="500" placeholder="Écrire un message (traduit pour l’autre)" autocomplete="off" aria-label="Message"><button class="principal">Envoyer</button></form>
+      </div>
     </div>
-    <div class="barre">
-      <button id="enregistrer" class="principal" style="cursor:pointer">● Enregistrer la session</button>
-      <button id="texte-dl" class="principal" style="cursor:pointer">Télécharger la conversation (texte)</button>
-    </div>
-    <form id="chat" class="chat"><input id="chat-texte" maxlength="500" placeholder="Écrire un message (traduit pour l’autre)" autocomplete="off"><button class="principal" style="cursor:pointer">Envoyer</button></form>
-    <p id="interim" class="interim"></p>
-    <ol id="fil" class="fil"></ol>
   </section>
 </main>
 <script src="/app.js"></script>
