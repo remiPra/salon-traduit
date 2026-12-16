@@ -11,6 +11,13 @@ import crypto from "node:crypto";
 import { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 8760);
+const HOTE_ECOUTE = process.env.HOST || "127.0.0.1"; // Render : HOST=0.0.0.0
+const SALON_HASH = process.env.SALON_HASH || ""; // sha256 du mot de passe ; vide = pas de mot de passe (local)
+function connecte(req) {
+  if (!SALON_HASH) return true;
+  const m = /(?:^|;\s*)salon_acces=([a-f0-9]{64})/.exec(req.headers.cookie || "");
+  return !!m && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(SALON_HASH));
+}
 const SIMU = process.argv.includes("--simulation");
 const RACINE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
 const DG_HOTE = "api.eu.deepgram.com"; // serveur européen
@@ -152,6 +159,16 @@ function etat(salon) {
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
 const serveur = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
+  if (req.method === "POST" && u.pathname === "/api/entrer") {
+    let corps = ""; for await (const b of req) { corps += b; if (corps.length > 2000) break; }
+    const mdp = new URLSearchParams(corps).get("mdp") || "";
+    const h = crypto.createHash("sha256").update(mdp).digest("hex");
+    if (SALON_HASH && h === SALON_HASH) {
+      res.writeHead(303, { "Set-Cookie": `salon_acces=${h}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`, Location: "/" });
+    } else res.writeHead(303, { Location: "/entrer.html?faux=1" });
+    return res.end();
+  }
+  if (req.method === "POST" && u.pathname === "/api/salon" && !connecte(req)) { res.writeHead(401); return res.end("{}"); }
   if (req.method === "POST" && u.pathname === "/api/salon") {
     const c = code(), hote = crypto.randomBytes(12).toString("hex");
     const mode = u.searchParams.get("mode") === "openai" ? "openai" : "chaine";
@@ -263,4 +280,4 @@ wss.on("connection", (ws) => {
 // Ménage : salons vides de plus de 6 h.
 setInterval(() => { for (const [c, s] of salons) if (!s.membres.size && Date.now() - s.cree > 6 * 3600e3) salons.delete(c); }, 600e3);
 
-serveur.listen(PORT, "127.0.0.1", () => console.log(`Salon traduit ${SIMU ? "(SIMULATION) " : ""}sur http://127.0.0.1:${PORT}/`));
+serveur.listen(PORT, HOTE_ECOUTE, () => console.log(`Salon traduit ${SIMU ? "(SIMULATION) " : ""}sur http://127.0.0.1:${PORT}/`));

@@ -1,0 +1,6 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Salon traduit</title><link rel="stylesheet" href="/style.css"></head>
+<body><main style="max-width:360px;margin:15vh auto;padding:0 20px;font-family:system-ui">
+<h1>Salon traduit</h1><p id="faux" hidden style="color:#c00">Mot de passe incorrect.</p>
+<form method="post" action="/api/entrer"><label>Mot de passe<br><input name="mdp" type="password" autofocus style="width:100%;padding:12px;font-size:18px"></label>
+<button style="margin-top:12px;padding:12px 20px;font-size:18px;cursor:pointer">Entrer</button></form></main>
+<script>if(location.search.includes("faux"))document.getElementById("faux").hidden=false</script></body></html>

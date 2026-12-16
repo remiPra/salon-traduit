@@ -21,7 +21,9 @@ if (!SALON) {
   $("accueil").hidden = false;
   $("creer").onclick = async () => {
     const mode = document.querySelector("input[name=mode]:checked")?.value || "chaine";
-    const r = await fetch(`/api/salon?mode=${mode}`, { method: "POST" }).then((x) => x.json());
+    const rep = await fetch(`/api/salon?mode=${mode}`, { method: "POST" });
+    if (rep.status === 401) { location.href = "/entrer.html"; return; }
+    const r = await rep.json();
     location.href = `/?salon=${r.code}&hote=${r.hote}`;
   };
 } else {
