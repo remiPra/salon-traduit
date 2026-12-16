@@ -23,7 +23,7 @@ const RACINE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]
 const DG_HOTE = "api.eu.deepgram.com"; // serveur européen
 const MODELE = "deepseek/deepseek-v4.1-flash";
 const VOIX_REMI = "21be18b1-fed8-4962-810e-b471995eda87"; // voix clonée de Rémi (avatar-remi)
-const LANGUES = { fr: "français", en: "anglais", es: "espagnol" };
+const LANGUES = { fr: "français", en: "anglais", es: "espagnol", zh: "chinois (mandarin, caractères simplifiés)", ar: "arabe" };
 
 // ---------- Clés ----------
 const COFFRE = path.join(homedir(), ".claude/plugins/marketplaces/hypervibe-harness/scripts/vault/vault.mjs");

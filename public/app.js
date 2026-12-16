@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const SALON = params.get("salon");
 const HOTE = params.get("hote") || "";
-const LANGUE_DG = { fr: "fr", en: "en", es: "es" };
+const LANGUE_DG = { fr: "fr", en: "en", es: "es", zh: "zh-CN", ar: "ar" };
+const MODELE_DG = () => "nova-3";
 
 let MODE = "chaine"; // "chaine" = Deepgram + DeepSeek + Cartesia ; "openai" = gpt-realtime-translate
 const mesures = []; window.mesures = mesures; // délais mesurés (fin de parole de l'autre -> début de la voix traduite)
@@ -30,7 +31,7 @@ if (!SALON) {
   $("entree").hidden = false;
   $("code-salon").textContent = SALON;
   $("nom").value = localStorage.getItem("salon-nom") || "";
-  $("langue").value = localStorage.getItem("salon-langue") || (navigator.language || "fr").slice(0, 2).replace(/^(?!fr|en|es).*/, "en");
+  $("langue").value = localStorage.getItem("salon-langue") || (navigator.language || "fr").slice(0, 2).replace(/^(?!fr|en|es|zh|ar).*/, "en");
   if (HOTE) $("case-voix").hidden = false;
   $("entrer").onclick = entrer;
 }
@@ -122,7 +123,7 @@ function jouerSuivant() {
 async function ecouter(langue) {
   const j = await fetch(`/api/jeton?salon=${SALON}`, { method: "POST" }).then((r) => r.json()).catch(() => ({}));
   if (!j.jeton) { statut("Écoute indisponible, nouvel essai dans 5 s."); return setTimeout(() => ecouter(langue), 5000); }
-  const q = new URLSearchParams({ model: "nova-3", language: LANGUE_DG[langue], interim_results: "true", endpointing: "400",
+  const q = new URLSearchParams({ model: MODELE_DG(langue), language: LANGUE_DG[langue], interim_results: "true", endpointing: "400",
     utterance_end_ms: "1200", smart_format: "true", punctuate: "true", vad_events: "true", mip_opt_out: "true" });
   dg = new WebSocket(`${j.ws}://${j.hote}?${q}`, ["bearer", j.jeton]);
   const garde = setInterval(() => { if (dg.readyState === 1) dg.send(JSON.stringify({ type: "KeepAlive" })); }, 8000);

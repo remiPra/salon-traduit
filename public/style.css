@@ -28,3 +28,4 @@ video{width:100%;background:#111;border-radius:10px;aspect-ratio:4/3;object-fit:
 .parole{font-size:20px;padding:16px 28px}.parole.en-cours{background:#c0262d}.parole:disabled{opacity:.6;cursor:not-allowed}
 .parole.attente{background:#e08a00}
 .chat{display:flex;gap:8px;margin:12px 0}.chat input{flex:1;font-size:17px;padding:10px;border:1px solid #ccd;border-radius:8px}.chat-ligne .qui{color:#1F2EE8}.principal.en-cours{background:#c0262d}
+.orig,.trad{unicode-bidi:plaintext}

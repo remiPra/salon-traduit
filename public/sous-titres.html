@@ -9,16 +9,16 @@
     <label>Moteur
       <select id="moteur"><option value="dg">Deepgram + DeepSeek (plus vif)</option><option value="oa">OpenAI direct</option><option value="main">Je prends la main (Whisper)</option></select></label>
     <label>Je parle
-      <select id="source"><option value="fr">français</option><option value="en">anglais</option><option value="es">espagnol</option></select></label>
+      <select id="source"><option value="fr">français</option><option value="en">anglais</option><option value="es">espagnol</option><option value="zh">chinois</option><option value="ar">arabe</option></select></label>
     <label>Je veux lire en
-      <select id="langue"><option value="en">anglais</option><option value="es">espagnol</option><option value="fr">français</option></select></label>
+      <select id="langue"><option value="en">anglais</option><option value="es">espagnol</option><option value="fr">français</option><option value="zh">chinois</option><option value="ar">arabe</option></select></label>
     <label class="case"><input type="checkbox" id="voix"> Entendre la voix traduite (casque)</label>
     <button id="go" class="go">Démarrer</button>
   </div>
   <p id="statut" class="statut">Appuie sur « Démarrer », autorise le micro, puis parle.</p>
   <section class="ecran">
-    <p class="petit">Ce que tu dis</p><div id="orig" class="orig"></div>
-    <p class="petit">Traduction</p><div id="trad" class="trad"></div>
+    <p class="petit">Ce que tu dis</p><div id="orig" class="orig" dir="auto"></div>
+    <p class="petit">Traduction</p><div id="trad" class="trad" dir="auto"></div>
   </section>
 </main>
 <script src="/sous-titres.js"></script></body></html>

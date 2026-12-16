@@ -6,7 +6,8 @@ let pc = null, flux = null, audio = null;
 const statut = (t) => ($("statut").textContent = t);
 function garder(div) { if (div.textContent.length > 1500) div.textContent = div.textContent.slice(-1200); div.scrollTop = div.scrollHeight; }
 // ---------- Mode Deepgram : le français s'écrit tout de suite, la traduction suit en continu ----------
-const LANGUE_DG = { fr: "fr", en: "en", es: "es" };
+const LANGUE_DG = { fr: "fr", en: "en", es: "es", zh: "zh-CN", ar: "ar" };
+const MODELE_DG = () => "nova-3";
 let dg = null, rec = null, garde = null;
 let fixeTrad = "", enCours = "", vol = false, attente = null;
 async function traduireTexte(texte) {
@@ -28,7 +29,7 @@ async function demarrerDeepgram() {
   const j = await r.json().catch(() => ({}));
   if (!j.jeton) return statut("Écoute indisponible, réessaie.");
   flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  const q = new URLSearchParams({ model: "nova-3", language: LANGUE_DG[$("source").value], interim_results: "true", endpointing: "300",
+  const q = new URLSearchParams({ model: MODELE_DG($("source").value), language: LANGUE_DG[$("source").value], interim_results: "true", endpointing: "300",
     smart_format: "true", punctuate: "true", mip_opt_out: "true" });
   dg = new WebSocket(`${j.ws}://${j.hote}?${q}`, ["bearer", j.jeton]);
   garde = setInterval(() => { if (dg && dg.readyState === 1) dg.send(JSON.stringify({ type: "KeepAlive" })); }, 8000);
