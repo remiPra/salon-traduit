@@ -64,7 +64,9 @@ async function demarrer() {
   if ($("moteur").value !== "main") { $("orig").textContent = ""; $("trad").textContent = ""; fixeTrad = ""; }
   enCours = "";
   if ($("moteur").value === "dg") return demarrerDeepgram();
-  if ($("moteur").value === "main") return demarrerMain();
+  if ($("moteur").value === "main") { // pas à pas avec Deepgram tant que j'ai la parole
+    await demarrerDeepgram(); $("go").textContent = "J’ai fini"; return;
+  }
   statut("Connexion…");
   const r = await fetch(`/api/jeton-solo?langue=${$("langue").value}`, { method: "POST" });
   if (r.status === 401) { location.href = "/entrer.html"; return; }
@@ -125,7 +127,7 @@ function arreter() {
   const p = pc; pc = null;
   if (p === "dg") { try { rec && rec.stop(); } catch {} clearInterval(garde); if (dg && dg.readyState <= 1) dg.close(); dg = null; }
   if (flux) flux.getTracks().forEach((t) => t.stop()); flux = null;
-  $("go").textContent = "Démarrer"; $("go").classList.remove("stop"); statut("Arrêté.");
+  $("go").textContent = $("moteur").value === "main" ? "Prendre la parole" : "Démarrer"; $("go").classList.remove("stop"); statut("Arrêté.");
 }
 $("voix").onchange = () => { if (audio) audio.muted = !$("voix").checked; };
 $("go").onclick = () => (pc ? arreter() : demarrer().catch((e) => { arreter(); statut("Micro refusé ou erreur : " + e.message); }));

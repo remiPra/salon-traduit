@@ -86,6 +86,7 @@ function connecter(nom, langue) {
     if (m.type === "pair-parti") { statut("L'autre personne est partie."); if (pc) { pc.close(); pc = null; } }
     if (m.type === "signal") signal(m.data);
     if (m.type === "interim") $("interim").textContent = `${m.de} : ${m.texte}`;
+    if (m.type === "interim-traduit") $("interim").textContent = `${m.de} : ${m.texte}`;
     if (m.type === "original") ajouterLigne(m.id, m.de, m.texte, m.moi);
     if (m.type === "traduit-envoye") completerLigne(m.id, m.texte, m.delai, "envoyé");
     if (m.type === "traduit") {
@@ -280,7 +281,7 @@ async function basculerEcran() {
 document.getElementById("ecran")?.addEventListener("click", basculerEcran);
 
 // ---------- Mode « chacun son tour » : on prend la main, on parle, on rend la main ----------
-let enreg = null, morceauxMain = [], langueMain = "fr", jAiLaMain = false, mainAutre = null, enAttente = false;
+let enreg = null, morceauxMain = [], langueMain = "fr", jAiLaMain = false, mainAutre = null, enAttente = false, dgMain = null, texteMain = [], provisoireMain = "";
 function preparerMain(langue) {
   langueMain = langue;
   const b = $("main-bouton"); b.hidden = false;
@@ -302,32 +303,54 @@ function majMain(m) {
   else { b.textContent = "Prendre la parole"; b.classList.remove("attente"); }
 }
 function commencerParole() {
-  jAiLaMain = true; morceauxMain = [];
-  const audio = new MediaStream(flux.getAudioTracks().map((t) => { t.enabled = true; return t; }));
-  enreg = new MediaRecorder(audio, { mimeType: "audio/webm;codecs=opus" });
-  enreg.ondataavailable = (e) => e.data.size && morceauxMain.push(e.data);
-  enreg.onstop = envoyerParole;
-  enreg.start();
-  $("main-bouton").classList.remove("attente");
+  jAiLaMain = true; morceauxMain = []; texteMain = []; provisoireMain = "";
+  const b = $("main-bouton");
+  b.classList.remove("attente"); b.classList.add("en-cours"); b.textContent = "J’ai fini";
   if (navigator.vibrate) navigator.vibrate(150);
-  $("main-bouton").textContent = "J’ai fini"; $("main-bouton").classList.add("en-cours");
   statut("Tu as la parole : parle, puis appuie sur « J’ai fini ».");
+  const audio = new MediaStream(flux.getAudioTracks().map((t) => { t.enabled = true; return t; }));
+  // Deepgram en direct : ce que je dis s'écrit pas à pas, et part chez l'autre au fil de l'eau
+  fetch(`/api/jeton?salon=${SALON}`, { method: "POST" }).then((r) => r.json()).then((j) => {
+    if (!j.jeton || !jAiLaMain) return;
+    const q = new URLSearchParams({ model: "nova-3", language: LANGUE_DG[langueMain], interim_results: "true", endpointing: "300", smart_format: "true", punctuate: "true", mip_opt_out: "true" });
+    dgMain = new WebSocket(`${j.ws}://${j.hote}?${q}`, ["bearer", j.jeton]);
+    dgMain.onopen = () => {
+      enreg = new MediaRecorder(audio, { mimeType: "audio/webm;codecs=opus" });
+      enreg.ondataavailable = (e) => { if (e.data.size) { morceauxMain.push(e.data); if (dgMain?.readyState === 1) dgMain.send(e.data); } };
+      enreg.onstop = envoyerParole;
+      enreg.start(100);
+    };
+    dgMain.onmessage = (e) => {
+      const m = JSON.parse(e.data); if (m.type !== "Results") return;
+      const t = m.channel?.alternatives?.[0]?.transcript || ""; if (!t) return;
+      if (m.is_final) { texteMain.push(t); provisoireMain = ""; } else provisoireMain = t;
+      const tout = (texteMain.join(" ") + " " + provisoireMain).trim();
+      $("interim").textContent = `Toi : ${tout}`;
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: "interim", texte: tout }));
+    };
+  }).catch(() => {});
 }
 function finirParole() {
   jAiLaMain = false;
-  if (enreg && enreg.state !== "inactive") enreg.stop();
+  if (enreg && enreg.state !== "inactive") enreg.stop(); else envoyerParole();
   ws.send(JSON.stringify({ type: "main", prendre: false }));
   $("main-bouton").textContent = "Prendre la parole"; $("main-bouton").classList.remove("en-cours");
 }
 async function envoyerParole() {
-  const blob = new Blob(morceauxMain, { type: "audio/webm" });
-  if (blob.size < 2000) return statut("Trop court, rien envoyé.");
-  statut("Transcription…");
-  const r = await fetch(`/api/transcrire?salon=${SALON}&langue=${langueMain}`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
-  const d = await r.json().catch(() => ({}));
-  if (!d.texte) return statut("Je n’ai rien compris, recommence.");
+  // On laisse 400 ms à Deepgram pour livrer la fin, puis on envoie le texte complet.
+  if (dgMain?.readyState === 1) dgMain.send(JSON.stringify({ type: "Finalize" }));
+  await new Promise((r) => setTimeout(r, 700));
+  if (dgMain) { try { dgMain.close(); } catch {} dgMain = null; }
+  let texte = (texteMain.join(" ") + " " + provisoireMain).trim();
+  if (!texte && morceauxMain.length) { // secours : Whisper si Deepgram n'a rien rendu
+    statut("Transcription…");
+    const r = await fetch(`/api/transcrire?salon=${SALON}&langue=${langueMain}`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: new Blob(morceauxMain, { type: "audio/webm" }) });
+    texte = ((await r.json().catch(() => ({}))).texte || "").trim();
+  }
+  $("interim").textContent = "";
+  if (!texte) return statut("Je n’ai rien compris, recommence.");
   statut("Envoyé.");
-  ws.send(JSON.stringify({ type: "phrase", texte: d.texte, attente: 0 }));
+  ws.send(JSON.stringify({ type: "phrase", texte, attente: 0 }));
 }
 
 // ---------- Chat écrit, traduit pour l'autre ----------

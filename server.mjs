@@ -301,7 +301,27 @@ wss.on("connection", (ws) => {
     }
     if (!salon || !moi) return;
     if (m.type === "signal") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "signal", data: m.data }); return; }
-    if (m.type === "interim") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "interim", de: moi.nom, texte: String(m.texte).slice(0, 500) }); return; }
+    if (m.type === "interim") {
+      const texte = String(m.texte || "").slice(0, 500);
+      for (const o of autres(salon, id)) envoyer(o.ws, { type: "interim", de: moi.nom, texte });
+      // Traduction provisoire en continu (une seule en vol, la plus récente gagne)
+      if (salon.mode === "main" && texte) {
+        moi.dernierInterim = texte;
+        if (!moi.traduitEnVol) {
+          moi.traduitEnVol = true;
+          (async () => {
+            while (moi.dernierInterim) {
+              const t = moi.dernierInterim; moi.dernierInterim = "";
+              for (const o of autres(salon, id)) {
+                try { const tr = o.langue === moi.langue ? t : await traduire(t, moi.langue, o.langue); envoyer(o.ws, { type: "interim-traduit", de: moi.nom, texte: tr }); } catch {}
+              }
+            }
+            moi.traduitEnVol = false;
+          })();
+        }
+      }
+      return;
+    }
     if (m.type === "vad") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "vad", debut: Number(m.debut) || 0, fin: Number(m.fin) || 0 }); return; }
     if (m.type === "voix") { if (moi.hote) moi.voixRemi = !!m.remi; return; }
     if (m.type === "chat") {
