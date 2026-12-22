@@ -168,3 +168,34 @@ body .calc input:not([type=checkbox]){width:120px}
 .suggestion[hidden]{display:none}
 .suggestion p{margin:0;font-size:16.5px;line-height:1.4;font-weight:600}
 .case small{color:#4d4a68;font-size:14.5px}
+
+/* Mains libres : un grand état lisible de loin, un seul gros bouton */
+body.mains .colonne-video,body.mains .chat,body.mains #fermer{display:none}
+body.mains .scene{grid-template-columns:1fr}
+body.mains .colonne-fil{position:static;max-height:none}
+#mains{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+#mains[hidden]{display:none}
+.mains-etat{min-height:40vh;border-radius:28px;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:#fff;background:#5a5677;transition:background .25s}
+.mains-etat p{margin:0;overflow-wrap:anywhere;max-width:100%}
+#mains-titre{font-size:clamp(38px,11vw,72px);font-weight:800;line-height:1.1}
+#mains-sous{font-size:20px;font-weight:600}
+#mains-direct{font-size:18px;font-style:italic;unicode-bidi:plaintext}
+.mains-etat.libre{background:#15803d}
+.mains-etat.moi{background:#c62a3f}
+.mains-etat.autre{background:#3f3b63}
+.mains-etat.traduction,.mains-etat.calibrage{background:#b45a09}
+.mains-etat.lecture{background:#1F2EE8}
+#mains-recu{margin:0;background:var(--nuit);color:#fff;border-radius:24px;padding:22px;font-size:clamp(34px,9vw,64px);font-weight:700;line-height:1.25;text-align:center;unicode-bidi:plaintext;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
+#mains-recu[hidden]{display:none}
+.mains-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mains-options button{border:2px solid var(--ligne);border-radius:16px;background:#fff;font-weight:700;font-size:16px;min-height:56px;cursor:pointer}
+#son-bloque{position:fixed;left:16px;right:16px;bottom:16px;z-index:50}
+#son-bloque[hidden]{display:none}
+.mains-vu{width:60%;height:8px;border-radius:8px;background:#ffffff33;overflow:hidden}
+.mains-vu span{display:block;height:100%;width:0;background:#fff;transition:width .06s linear}
+.mains-reglages{background:#fff;border-radius:16px;padding:12px 16px;font-weight:700}
+.mains-reglages label:not(.case){display:flex;flex-direction:column;gap:4px;margin-top:14px;font-size:15px}
+.mains-reglages .case{margin-top:14px;font-size:15px}
+.mains-reglages input[type=range]{min-height:36px;padding:0;border:0}
+.mains-reglages button{margin-top:14px;min-height:48px;width:100%;border:2px solid var(--ligne);border-radius:14px;background:#fff;font-weight:700;cursor:pointer}
+.mains-reglages p{margin:12px 0 0;font-size:14px;font-weight:500;color:#5a5677;overflow-wrap:anywhere}

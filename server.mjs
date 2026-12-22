@@ -94,16 +94,17 @@ const CONSIGNE_LANGUE = {
   zh: "Écris un chinois mandarin naturel (caractères simplifiés), tel qu'un Chinois le dirait à l'oral. Ne traduis jamais mot à mot : reformule l'idée entière avec l'ordre des mots et les expressions du chinois.",
   ar: "Écris un arabe standard moderne naturel et clair. Ne traduis jamais mot à mot : reformule l'idée entière.",
 };
-async function traduire(texte, de, vers, contexte = "") {
+async function traduire(texte, de, vers, contexte = "", signal = undefined) {
   if (SIMU) return `[${vers}] ${texte}`;
   const consigne = `Tu es interprète. Traduis du ${LANGUES[de]} vers le ${LANGUES[vers]}, ton oral et naturel. ${CONSIGNE_LANGUE[vers] || ""} Si la phrase semble coupée, traduis le sens le plus probable. Réponds uniquement par la traduction, rien d'autre.`;
   const messages = [{ role: "system", content: consigne }];
   if (contexte) messages.push({ role: "user", content: `Contexte (déjà dit juste avant, ne pas traduire) : ${contexte}` });
   messages.push({ role: "user", content: texte });
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
+    method: "POST", signal,
     headers: { Authorization: `Bearer ${cles.openrouter}`, "Content-Type": "application/json", "X-Title": "Salon traduit" },
-    body: JSON.stringify({ model: MODELE, temperature: 0.2, max_tokens: 400, messages }),
+    // Sans « réflexion » : elle mangeait les 400 jetons et la traduction revenait vide (ni texte ni voix chez l’autre).
+    body: JSON.stringify({ model: MODELE, temperature: 0.2, max_tokens: 1200, reasoning: { enabled: false }, messages }),
   });
   const d = await r.json().catch(() => ({}));
   const t = d?.choices?.[0]?.message?.content?.trim();
@@ -178,6 +179,130 @@ function etat(salon) {
   for (const m of salon.membres.values()) envoyer(m.ws, { type: "membres", liste });
 }
 
+// ---------- Mains libres (même pièce) ----------
+// Le serveur est seul maître de l'état. Chaque état a une date limite : rien ne peut laisser les deux micros bloqués.
+//   libre -> (fenêtre de comparaison des niveaux) -> parole -> traduction -> lecture -> libre
+//   « Sans son » chez celui qui écoute : le texte s'affiche, pas de synthèse vocale, retour direct à « libre ».
+const essai = (nom, defaut) => (SIMU && Number(process.env[nom])) || defaut; // les tests raccourcissent les délais
+const FENETRE = 350;                                  // ms pendant lesquels on compare les deux micros
+const DELAI_PAROLE = essai("MAINS_DELAI_PAROLE", 32000);
+const DELAI_SILENCE = essai("MAINS_DELAI_SILENCE", 4000);   // plus rien reçu de celui qui parle
+const DELAI_PHRASE = essai("MAINS_DELAI_PHRASE", 6000);     // fin annoncée, texte attendu
+const DELAI_TRAD = essai("MAINS_DELAI_TRAD", 15000);
+const MARGE_LECTURE = essai("MAINS_MARGE_LECTURE", 5000);
+
+const etatMains = (salon) => (salon.mains ||= { etat: "libre", qui: null, tour: 0, limite: 0, vu: 0, fenetre: null, niveaux: new Map(), scores: null, pris: 0 });
+function diffuserMains(salon, alerte) {
+  const x = etatMains(salon);
+  for (const [k, m] of salon.membres) {
+    const autre = x.scores && Object.entries(x.scores).find(([id]) => id !== k)?.[1];
+    envoyer(m.ws, { type: "mains-etat", tour: x.tour, moi: x.qui === k, alerte,
+      etat: x.etat === "pause" ? "pause" : salon.membres.size < 2 ? "attente" : x.etat,
+      scores: x.scores && x.scores[k] !== undefined ? { moi: x.scores[k], autre: autre ?? "?" } : undefined });
+  }
+}
+function passer(salon, etat, delai = 0, alerte) {
+  const x = etatMains(salon);
+  clearTimeout(x.fenetre); x.fenetre = null;
+  x.etat = etat; x.limite = delai ? Date.now() + delai : 0;
+  if (etat === "libre" || etat === "pause") { x.qui = null; x.niveaux.clear(); }
+  diffuserMains(salon, alerte);
+}
+function niveauMains(salon, id, m) {
+  const x = etatMains(salon), now = Date.now();
+  if (x.etat === "parole" && x.qui === id) { x.vu = now; return; }
+  if (x.etat !== "libre" || salon.membres.size < 2) return;
+  const h = (x.niveaux.get(id) || []).filter((n) => now - n.t < 1000);
+  h.push({ t: now, db: Math.max(-20, Math.min(90, Number(m.db) || 0)), voix: !!m.voix });
+  x.niveaux.set(id, h);
+  if (m.voix && !x.fenetre) x.fenetre = setTimeout(() => choisir(salon, now), FENETRE);
+}
+// La voix d'une personne est captée par les deux micros : celui où elle est la plus forte (au-dessus de son propre bruit) gagne.
+function choisir(salon, debut) {
+  const x = etatMains(salon); x.fenetre = null;
+  if (x.etat !== "libre") return;
+  const scores = {}; let gagnant = null;
+  for (const id of salon.membres.keys()) {
+    const h = (x.niveaux.get(id) || []).filter((n) => n.t >= debut - 150);
+    if (!h.length) continue;
+    const forts = h.map((n) => n.db).sort((a, b) => b - a).slice(0, 4);
+    scores[id] = Math.round(forts.reduce((s, v) => s + v, 0) / forts.length);
+    // Deux paquets de voix au moins (120 ms) : un choc ou un clic ne prend pas la parole.
+    if (h.filter((n) => n.voix).length >= 2 && (!gagnant || scores[id] > scores[gagnant])) gagnant = id;
+  }
+  if (!gagnant) return;
+  x.qui = gagnant; x.tour++; x.scores = scores; x.vu = Date.now();
+  passer(salon, "parole", DELAI_PAROLE);
+}
+async function phraseMains(salon, id, moi, texte) {
+  const x = etatMains(salon), tour = x.tour, autre = autres(salon, id)[0];
+  if (!texte || !autre) return passer(salon, "libre");
+  passer(salon, "traduction", DELAI_TRAD);
+  const courant = () => x.tour === tour && x.etat === "traduction";
+  const t0 = Date.now(), id_ = crypto.randomUUID(), contexte = (moi.passe || []).join(" ");
+  moi.passe = [...(moi.passe || []), texte].slice(-2);
+  for (const o of [autre, moi]) envoyer(o.ws, { type: "original", id: id_, de: moi.nom, texte, moi: o === moi });
+  let etape = "echec";
+  try {
+    if (SIMU && salon.panne === "erreur") throw new Error("panne simulée");
+    if (SIMU && salon.panne === "lente") await new Promise((ok) => setTimeout(ok, DELAI_TRAD + 1500));
+    const traduit = autre.langue === moi.langue ? texte : await traduire(texte, moi.langue, autre.langue, contexte, AbortSignal.timeout(DELAI_TRAD));
+    const delai = Date.now() - t0;
+    envoyer(moi.ws, { type: "traduit-envoye", id: id_, texte: traduit, delai });
+    envoyer(autre.ws, { type: "traduit", id: id_, de: moi.nom, texte: traduit, delai }); // le texte d'abord : il reste même sans voix
+    if (!courant()) return; // trop tard : on ne joue pas la voix par-dessus un autre tour
+    if (autre.sansSon) return passer(salon, "libre");
+    etape = "voix";
+    if (SIMU) salon.syntheses = (salon.syntheses || 0) + 1;
+    if (SIMU && salon.panne === "voix") throw new Error("voix en panne (simulée)");
+    const son = await synthese(traduit, autre.langue, moi.hote && moi.voixRemi, autre.reseauFaible);
+    if (!courant()) return;
+    if (autre.sansSon) return passer(salon, "libre"); // « Sans son » coché pendant la synthèse
+    const debit = son.mime === "audio/wav" ? 256000 : autre.reseauFaible ? 32000 : 64000;
+    const duree = Math.round(Buffer.byteLength(son.audio, "base64") * 8 / debit * 1000);
+    passer(salon, "lecture", duree + MARGE_LECTURE);
+    envoyer(autre.ws, { type: "mains-son", tour, duree, ...son });
+  } catch (e) {
+    console.error("mains libres :", e.message);
+    if (courant()) passer(salon, "libre", 0, etape);
+  }
+}
+function messageMains(salon, id, moi, m) {
+  const x = etatMains(salon);
+  if (m.type === "mains-niveau") return niveauMains(salon, id, m);
+  if (m.type === "mains-pause") return passer(salon, m.pause ? "pause" : "libre");
+  if (m.type === "mains-son-choix") { moi.sansSon = !m.son; return; }
+  if (SIMU && m.type === "mains-simu") { salon.panne = m.panne; return; }
+  if (Number(m.tour) !== x.tour) return; // message d'un tour déjà fermé
+  if (m.type === "mains-lu") { if (x.etat === "lecture" && x.qui !== id) passer(salon, "libre"); return; }
+  if (x.qui !== id) return;
+  if (m.type === "mains-fin" && x.etat === "parole") return passer(salon, "traduction", DELAI_PHRASE);
+  if (m.type === "mains-abandon" && x.etat === "parole") return passer(salon, "libre");
+  if (m.type === "mains-phrase" && (x.etat === "parole" || x.etat === "traduction") && x.pris !== x.tour) {
+    x.pris = x.tour;
+    return phraseMains(salon, id, moi, String(m.texte || "").trim().slice(0, 1000));
+  }
+}
+// Délais : un seul contrôle régulier ; l'état est aussi répété, pour qu'une page qui aurait raté un message se recale.
+let battement = 0;
+setInterval(() => {
+  const now = Date.now(); battement++;
+  for (const salon of salons.values()) {
+    if (salon.mode !== "mains" || !salon.mains) continue;
+    const x = salon.mains;
+    if (x.etat === "parole" && (now > x.limite || now - x.vu > DELAI_SILENCE)) passer(salon, "libre");
+    else if ((x.etat === "traduction" || x.etat === "lecture") && now > x.limite) passer(salon, "libre", 0, x.etat === "traduction" ? "echec" : undefined);
+    else if (battement % 8 === 0) diffuserMains(salon);
+  }
+}, 250);
+// Appareil disparu sans prévenir (Wi-Fi coupé, écran verrouillé) : on le retire.
+setInterval(() => {
+  for (const salon of salons.values()) {
+    if (salon.mode !== "mains") continue;
+    for (const m of salon.membres.values()) { if (m.sourd) m.ws.terminate(); else { m.sourd = true; m.ws.ping(); } }
+  }
+}, 5000);
+
 // ---------- HTTP ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const serveur = http.createServer(async (req, res) => {
@@ -196,7 +321,7 @@ const serveur = http.createServer(async (req, res) => {
     const c = code(), hote = crypto.randomBytes(12).toString("hex");
     // « Même pièce » : toujours chacun son tour (sinon chaque micro entend aussi l'autre personne et les deux appareils parlent en même temps).
     const memePiece = u.searchParams.get("piece") === "1";
-    const mode = memePiece ? "main" : ["openai", "main"].includes(u.searchParams.get("mode")) ? u.searchParams.get("mode") : "chaine";
+    const mode = memePiece ? (u.searchParams.get("mains") === "1" ? "mains" : "main") : ["openai", "main"].includes(u.searchParams.get("mode")) ? u.searchParams.get("mode") : "chaine";
     salons.set(c, { hote, mode, memePiece, membres: new Map(), cree: Date.now() });
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ code: c, hote }));
@@ -258,6 +383,10 @@ const serveur = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(j));
     } catch (e) { console.error("jeton OpenAI :", e.message); res.writeHead(502); return res.end(JSON.stringify({ erreur: "Traduction OpenAI indisponible." })); }
   }
+  if (SIMU && u.pathname === "/api/simu-salon") {
+    const s = salons.get(u.searchParams.get("salon") || "");
+    res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ syntheses: s?.syntheses || 0, etat: s?.mains?.etat, membres: s?.membres.size }));
+  }
   const fichier = u.pathname === "/" ? "/index.html" : u.pathname;
   if (!/^\/[a-z0-9-]+\.(html|js|css|png|webmanifest)$/.test(fichier)) { res.writeHead(404); return res.end(); }
   try {
@@ -283,10 +412,13 @@ serveur.on("upgrade", (req, sock, tete) => {
 // Faux Deepgram : après ~2 s de son reçu, renvoie une phrase intermédiaire puis finale.
 fauxDg.on("connection", (ws, u) => {
   const langue = u.searchParams.get("language") || "fr";
-  const phrases = { fr: "bonjour, comment vas-tu", en: "hello, how are you", es: "hola, qué tal" };
+  const phrases = { fr: "bonjour, comment vas-tu", en: "hello, how are you", es: "hola, qué tal", "zh-CN": "你好，你好吗" };
   let octets = 0, n = 0;
   ws.on("message", (m, binaire) => {
-    if (!binaire) return;
+    if (!binaire) {
+      if (String(m).includes("Finalize")) setTimeout(() => envoyer(ws, { type: "Results", is_final: true, from_finalize: true, channel: { alternatives: [{ transcript: "" }] } }), 400);
+      return;
+    }
     octets += m.length;
     if (octets > 8000 && n < 2) {
       octets = 0; n++;
@@ -308,17 +440,25 @@ wss.on("connection", (ws) => {
     let m; try { m = JSON.parse(brut); } catch { return; }
     if (m.type === "rejoindre") {
       salon = salons.get(String(m.salon || ""));
-      if (!salon) return envoyer(ws, { type: "erreur", texte: "Ce salon n'existe plus." });
-      if (salon.membres.size >= 2) { salon = null; return envoyer(ws, { type: "erreur", texte: "Le salon est complet (deux personnes)." }); }
+      if (!salon) return envoyer(ws, { type: "erreur", texte: "Ce salon n'existe plus.", fatal: true });
+      const cid = String(m.cid || "").slice(0, 60);
+      // Même appareil qui revient avant que l'ancienne liaison soit tombée : elle est remplacée.
+      if (salon.mode === "mains" && cid) for (const [k, o] of salon.membres) if (o.cid === cid) {
+        salon.membres.delete(k); o.remplace = true; o.ws.close();
+        if (salon.mains?.qui === k) passer(salon, "libre");
+      }
+      if (salon.membres.size >= 2) { salon = null; return envoyer(ws, { type: "erreur", texte: "Le salon est complet (deux personnes).", fatal: true }); }
       const langue = LANGUES[m.langue] ? m.langue : "fr";
-      moi = { ws, nom: String(m.nom || "Invité").slice(0, 30), langue, hote: m.hote === salon.hote };
+      moi = { ws, cid, nom: String(m.nom || "Invité").slice(0, 30), langue, hote: m.hote === salon.hote };
       salon.membres.set(id, moi);
       envoyer(ws, { type: "bienvenue", mode: salon.mode, memePiece: !!salon.memePiece, ice: ICE, hote: moi.hote, initiateur: salon.membres.size === 2 });
       etat(salon);
+      if (salon.mode === "mains") { const m_ = moi; ws.on("pong", () => { m_.sourd = false; }); diffuserMains(salon); }
       if (salon.membres.size === 2) for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-arrive" });
       return;
     }
-    if (!salon || !moi) return;
+    if (!salon || !moi || moi.remplace) return;
+    if (salon.mode === "mains" && String(m.type).startsWith("mains-")) return messageMains(salon, id, moi, m);
     // Seul l'hôte (celui qui a ouvert le salon) peut fermer la discussion, pour les deux.
     if (m.type === "fermer") {
       if (!moi.hote) return;
@@ -332,7 +472,7 @@ wss.on("connection", (ws) => {
     if (m.type === "reseau") { moi.reseauFaible = m.qualite === "faible"; return; }
     // Passer tout le salon en « chacun son tour » (bouton proposé quand le réseau est faible ou que les deux sont dans la même pièce).
     if (m.type === "changer-mode") {
-      if (salon.mode === "main" && (salon.memePiece || !m.memePiece)) return;
+      if (salon.mode === "mains" || (salon.mode === "main" && (salon.memePiece || !m.memePiece))) return;
       salon.mode = "main"; salon.memePiece = salon.memePiece || !!m.memePiece; salon.main = null; salon.file = [];
       for (const o of salon.membres.values()) envoyer(o.ws, { type: "recharger" });
       return;
@@ -363,7 +503,7 @@ wss.on("connection", (ws) => {
     if (m.type === "vad") {
       for (const o of autres(salon, id)) envoyer(o.ws, { type: "vad", debut: Number(m.debut) || 0, fin: Number(m.fin) || 0 });
       // Même pièce ? Si les deux micros se déclenchent presque toujours au même instant, c'est qu'ils entendent la même voix.
-      if (m.debut && salon.mode !== "main" && !salon.suggere) {
+      if (m.debut && salon.mode !== "main" && salon.mode !== "mains" && !salon.suggere) {
         const now = Date.now(); moi.dernierDebut = now; salon.debuts = (salon.debuts || 0) + 1;
         if (autres(salon, id).some((o) => o.dernierDebut && now - o.dernierDebut < 350)) salon.ensemble = (salon.ensemble || 0) + 1;
         if (salon.ensemble >= 3 && salon.ensemble / salon.debuts >= 0.25) {
@@ -414,12 +554,18 @@ wss.on("connection", (ws) => {
           envoyer(o.ws, { type: "traduit", id: id_, de: moi.nom, texte: traduit, ...son, delai, tTrad: t1 - t0 });
           envoyer(ws, { type: "traduit-envoye", id: id_, texte: traduit, delai });
         } catch (e) {
-          envoyer(ws, { type: "erreur", texte: `Traduction impossible (${e.message}).` });
+          for (const x of [ws, o.ws]) envoyer(x, { type: "erreur", texte: `Traduction impossible (${e.message}).` });
         }
       }
     }
   });
   ws.on("close", () => {
+    if (moi?.remplace) return;
+    if (salon?.mode === "mains") {
+      // Départ : le tour en cours est abandonné, celui qui reste retrouve un état propre.
+      if (salon.membres.delete(id)) { passer(salon, etatMains(salon).etat === "pause" ? "pause" : "libre"); etat(salon); }
+      return;
+    }
     if (salon) { salon.membres.delete(id); salon.file = (salon.file || []).filter((x) => x !== id); if (salon.main === id) { salon.main = salon.file.shift() || null; diffuserMain(salon); } etat(salon); for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-parti" }); }
   });
 });

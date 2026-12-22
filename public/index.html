@@ -21,6 +21,7 @@
     <fieldset class="modes"><legend>Où est l’autre personne ?</legend>
       <label class="choix"><input type="radio" name="lieu" value="distance" checked><span><strong>À distance</strong><small>Chacun chez soi, avec son appareil.</small></span></label>
       <label class="choix"><input type="radio" name="lieu" value="piece"><span><strong>Dans la même pièce</strong><small>Chacun son tour, sans vidéo : on appuie pour parler, l’autre entend la traduction quand on a fini. Évite que les deux voix se mélangent.</small></span></label>
+      <label class="choix"><input type="radio" name="lieu" value="mains"><span><strong>Même pièce, mains libres</strong><small>Sans rien toucher : le premier qui parle prend la main, le micro de l’autre se coupe.</small></span></label>
     </fieldset>
     <fieldset class="modes" id="moteurs"><legend>Moteur de traduction</legend>
       <label class="choix"><input type="radio" name="mode" value="chaine"><span><strong>Conversation libre</strong><small>Deepgram, DeepSeek et Cartesia. Écoute sur serveurs UE, voix clonée possible.</small></span></label>
@@ -51,6 +52,29 @@
       <p class="etiquette">Ou lien à envoyer</p>
       <div class="lien"><input id="lien" readonly aria-label="Lien du salon"><button id="copier">Copier</button></div>
     </div>
+    <div id="mains" hidden>
+      <div id="mains-etat" class="mains-etat attente" role="status" aria-live="polite">
+        <p id="mains-titre"></p>
+        <p id="mains-sous"></p>
+        <p id="mains-direct"></p>
+        <div class="mains-vu" aria-hidden="true"><span id="mains-barre"></span></div>
+      </div>
+      <p id="mains-recu" hidden></p>
+      <button id="mains-pause" class="principal"></button>
+      <div class="mains-options">
+        <label class="case"><input type="checkbox" id="mains-sanson"> <span id="mains-sanson-nom"></span></label>
+        <button type="button" id="mains-essai"></button>
+      </div>
+      <details class="mains-reglages">
+        <summary id="mains-reglages-titre"></summary>
+        <label><span id="mains-seuil-nom"></span><input type="range" id="mains-seuil" min="6" max="30" step="1"></label>
+        <label><span id="mains-silence-nom"></span><input type="range" id="mains-silence" min="500" max="2000" step="100"></label>
+        <label><span id="mains-biais-nom"></span><input type="range" id="mains-biais" min="-15" max="15" step="1"></label>
+        <label class="case"><input type="checkbox" id="mains-echo"> <span id="mains-echo-nom"></span></label>
+        <button type="button" id="mains-recal"></button>
+        <p id="mains-diag"></p>
+      </details>
+    </div>
     <div class="scene">
       <div class="colonne-video">
         <div class="videos"><video id="v-autre" autoplay playsinline></video><video id="v-moi" autoplay playsinline muted></video></div>
@@ -67,6 +91,7 @@
             <button id="micro" class="principal">Couper le micro</button>
             <button id="ecran" class="principal">Partager l’écran</button>
           </div>
+          <button type="button" id="test-son" class="principal">Activer et tester le son</button>
           <label class="case"><input type="checkbox" id="anti-echo" checked> Couper mon micro pendant la voix traduite</label>
         </div>
         <div class="barre outils">
@@ -84,6 +109,8 @@
   </section>
 </main>
 <script src="/qrcode.js"></script>
+<script src="/son.js"></script>
+<script src="/mains.js"></script>
 <script src="/app.js"></script>
 <script src="/anim.js" defer></script>
 </body>

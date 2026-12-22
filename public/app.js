@@ -21,6 +21,8 @@ const mesures = []; window.mesures = mesures; // délais mesurés (fin de parole
 let vadAutre = { debut: 0, fin: 0 }, oa = null;
 let ws, dg, recorder, flux, pc, micCoupe = false, lecture = false, morceaux = [], finPhrase = 0;
 const fileSon = [];
+let infoSalon = Promise.resolve({}), fini = false;
+const CID = sessionStorage.getItem("salon-cid") || (crypto.randomUUID?.() || String(Math.random()).slice(2)); sessionStorage.setItem("salon-cid", CID);
 
 function statut(t) { $("statut").textContent = t; }
 
@@ -29,11 +31,11 @@ if (!SALON) {
   if (params.get("fin")) document.querySelector(".intro .sous").textContent = "La discussion est terminée.";
   $("accueil").hidden = false;
   // Même pièce : le moteur est imposé (chacun son tour), on cache le choix.
-  for (const r of document.querySelectorAll("input[name=lieu]")) r.onchange = () => { $("moteurs").hidden = document.querySelector("input[name=lieu]:checked").value === "piece"; };
+  for (const r of document.querySelectorAll("input[name=lieu]")) r.onchange = () => { $("moteurs").hidden = document.querySelector("input[name=lieu]:checked").value !== "distance"; };
   $("creer").onclick = async () => {
     const mode = document.querySelector("input[name=mode]:checked")?.value || "chaine";
-    const piece = document.querySelector("input[name=lieu]:checked")?.value === "piece";
-    const rep = await fetch(`/api/salon?mode=${mode}${piece ? "&piece=1" : ""}`, { method: "POST" });
+    const lieu = document.querySelector("input[name=lieu]:checked")?.value;
+    const rep = await fetch(`/api/salon?mode=${mode}${lieu !== "distance" ? "&piece=1" : ""}${lieu === "mains" ? "&mains=1" : ""}`, { method: "POST" });
     if (rep.status === 401) { location.href = "/entrer.html"; return; }
     const r = await rep.json();
     location.href = `/?salon=${r.code}&hote=${r.hote}`;
@@ -47,14 +49,27 @@ if (!SALON) {
   // Vidéo : décochée par défaut (elle prend la place de la voix quand la connexion est faible). On retient le choix, sauf réseau lent.
   $("video").checked = !RESEAU_LENT && localStorage.getItem("salon-video") === "1";
   if (RESEAU_LENT) $("video-aide").textContent = "(déconseillée : votre connexion semble lente)";
-  fetch(`/api/salon-info?salon=${SALON}`).then((r) => r.json()).then((i) => {
+  infoSalon = fetch(`/api/salon-info?salon=${SALON}`).then((r) => r.json()).catch(() => ({}));
+  infoSalon.then((i) => {
+    if (i.mode === "mains") {
+      const libelles = () => {
+        const zh = $("langue").value === "zh";
+        $("entrer").textContent = zh ? "进入" : "Entrer";
+        document.querySelector("#entree .conseil").textContent = zh ? "进入后不用按任何键：直接说话就行。" : "Une fois entré, rien à toucher : parlez, c’est tout. Chaque appareil près de son propriétaire.";
+      };
+      $("langue").addEventListener("change", libelles); libelles();
+    }
     if (i.memePiece) { MEME_PIECE = true; $("video").checked = false; $("case-video").hidden = true; }
     if (i.mode === "main") document.querySelector("#entree .conseil").textContent = "Chacun son tour : appuyez sur le gros bouton pour parler, puis sur « J’ai fini ».";
-  }).catch(() => {});
+  });
   $("entrer").onclick = entrer;
 }
 
 async function entrer() {
+  // iPhone et iPad n'ouvrent le son que pendant le clic : on le prépare tout de suite, avant toute attente.
+  const ctxGeste = new AudioContext(); ctxGeste.resume().catch(() => {});
+  const mains = (await infoSalon).mode === "mains";
+  if (mains) window.ctxMains = ctxGeste; else ctxGeste.close();
   const nom = $("nom").value.trim() || "Invité";
   const langue = $("langue").value;
   localStorage.setItem("salon-nom", nom); localStorage.setItem("salon-langue", langue);
@@ -74,7 +89,8 @@ async function entrer() {
   $("copier").onclick = () => navigator.clipboard.writeText($("lien").value).then(() => ($("copier").textContent = "Copié"));
   try {
     // Petite image (320 x 240, 15 images/s) : la vidéo ne doit jamais étouffer la voix.
-    flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true },
+    // Mains libres : pas de gain automatique ni de réduction de bruit, sinon les niveaux des deux micros ne se comparent plus.
+    flux = await navigator.mediaDevices.getUserMedia({ audio: mains ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false } : { echoCancellation: true, noiseSuppression: true },
       video: $("video").checked && !MEME_PIECE ? { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 15 } } : false });
   } catch {
     try { flux = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return statut("Micro refusé : autorisez-le dans le navigateur."); }
@@ -83,7 +99,7 @@ async function entrer() {
   else $("v-moi").hidden = true;
   $("micro").onclick = () => { micCoupe = !micCoupe; appliquerMicro(); $("micro").textContent = micCoupe ? "Rallumer le micro" : "Couper le micro"; };
   connecter(nom, langue);
-  surveillerParole();
+  if (!mains) surveillerParole();
 }
 
 function appliquerMicro() {
@@ -95,21 +111,26 @@ function appliquerMicro() {
 function connecter(nom, langue) {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onopen = () => {
-    ws.send(JSON.stringify({ type: "rejoindre", salon: SALON, nom, langue, hote: HOTE }));
+    ws.send(JSON.stringify({ type: "rejoindre", salon: SALON, nom, langue, hote: HOTE, cid: CID }));
     if (HOTE) ws.send(JSON.stringify({ type: "voix", remi: $("voix-remi").checked }));
   };
+  // Mains libres : une coupure (écran verrouillé, Wi-Fi) se répare toute seule.
+  ws.onclose = () => { if (MODE !== "mains" || fini) return; Mains.perdu(); setTimeout(() => connecter(nom, langue), 1500); };
   ws.onmessage = async (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === "ferme") { location.replace("/?fin=1"); return; }
+    if (m.type === "ferme") { fini = true; location.replace("/?fin=1"); return; }
+    if (m.type === "mains-etat" || m.type === "mains-son") return Mains.recevoir(m);
     if (m.type === "recharger") { location.reload(); return; } // le salon change de mode : on repasse par « Entrer »
     if (m.type === "pong") { rttRelais = Date.now() - m.t; dernierPong = Date.now(); return; }
     if (m.type === "suggestion") proposerTour("On dirait que vous êtes dans la même pièce : les micros s’entendent l’un l’autre et les voix se mélangent.", true);
-    if (m.type === "erreur") statut(m.texte);
+    if (m.type === "erreur") { statut(m.texte); if (m.fatal && MODE === "mains") { fini = true; Mains.perdu(); $("mains-sous").textContent = m.texte; } }
+    if (m.type === "membres" && MODE === "mains") $("lien-bloc").hidden = !HOTE || m.liste.length >= 2;
     if (m.type === "membres") statut(m.liste.length < 2 ? "En attente de l'autre personne..." : `En ligne : ${m.liste.map((x) => `${x.nom} (${x.langue})`).join(", ")}`);
     if (m.type === "bienvenue") {
       MODE = m.mode || "chaine"; MEME_PIECE = !!m.memePiece; if (Array.isArray(m.ice) && m.ice.length) ICE = m.ice;
       if (MEME_PIECE) { document.querySelector(".videos").style.display = "none"; $("ecran").hidden = true; $("anti-echo").closest("label").hidden = true; }
       surveillerReseau();
+      if (MODE === "mains") { Mains.preparer(langue); return; }
       $("mode-actif").textContent = MODE === "openai" ? "Mode : OpenAI direct (gpt-realtime-translate)" : MODE === "main" ? (MEME_PIECE ? "Mode : même pièce, chacun son tour" : "Mode : chacun son tour (Deepgram + DeepSeek + Cartesia)") : "Mode : Deepgram + DeepSeek + Cartesia";
       if (MODE === "chaine") ecouter(langue);
       else if (MODE === "main") preparerMain(langue);
@@ -129,6 +150,7 @@ function connecter(nom, langue) {
     if (m.type === "traduit") {
       $("interim").textContent = "";
       completerLigne(m.id, m.texte, m.delai, "reçu");
+      if (MODE === "mains") return Mains.texteRecu(m.texte); // la voix arrive à part (message mains-son)
       fileSon.push(m); if (!lecture) jouerSuivant();
     }
   };
@@ -154,7 +176,7 @@ function jouerSuivant() {
   a.onplaying = () => noterDelai(Date.now());
   if (window.__sonSession && ctxSession) { try { const src = ctxSession.createMediaElementSource(a); src.connect(window.__sonSession); src.connect(ctxSession.destination); } catch {} }
   a.onended = a.onerror = () => setTimeout(jouerSuivant, 150);
-  a.play().catch(() => setTimeout(jouerSuivant, 150));
+  a.play().catch(() => Son.bloque(() => { fileSon.unshift(m); jouerSuivant(); }));
 }
 
 // ---------- Deepgram (écoute) ----------
@@ -275,7 +297,7 @@ function surveillerReseau() {
 // Bandeau qui propose de passer tout le salon en « chacun son tour » (une seule fois).
 let dejaPropose = false;
 function proposerTour(texte, memePiece = false) {
-  if (MODE === "main" || dejaPropose) return; dejaPropose = true;
+  if (MODE === "main" || MODE === "mains" || dejaPropose) return; dejaPropose = true;
   $("suggestion-texte").textContent = texte; $("suggestion").hidden = false;
   $("suggestion-oui").onclick = () => ws?.readyState === 1 && ws.send(JSON.stringify({ type: "changer-mode", memePiece }));
 }
@@ -344,7 +366,8 @@ async function traduireOpenAI(pisteAutre) {
     if (m.type === "error") statut(`OpenAI : ${m.error?.message || "erreur"}`);
   };
   p.ontrack = (e) => {
-    const a = new Audio(); a.srcObject = new MediaStream([e.track]); a.play().catch(() => {});
+    const a = new Audio(); a.srcObject = new MediaStream([e.track]);
+    const lire = () => a.play().catch(() => Son.bloque(lire)); lire();
     // Début de la voix traduite = le son de la piste OpenAI dépasse un seuil après un silence.
     const ctx = new AudioContext(); ctx.resume();
     const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(new MediaStream([e.track])).connect(an);

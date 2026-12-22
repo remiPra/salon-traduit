@@ -35,3 +35,18 @@ Retour d'essai réel : très lent sur téléphone quand la connexion est mauvais
 
 Tests : `PORT=8769 node server.mjs --simulation` puis `BASE=http://127.0.0.1:8769 node test/e2e.mjs` ; réseau faible : relancer le serveur avec `SIMU_LATENCE=1500` puis `node test/e2e.mjs faible`.
 Pas encore essayé avec de vraies voix ni les vraies clés (Cartesia 64 kb/s, détection même pièce).
+
+## Même pièce, mains libres (branche mains-libres, 22/12/2026, pas en ligne)
+
+Accueil : « Même pièce, mains libres ». Micros toujours ouverts, rien à toucher.
+- Le serveur compare 350 ms de niveaux des deux appareils (dB au-dessus du bruit de chacun) et donne la main au plus fort ; l'autre micro est coupé.
+- Fin de phrase au silence (0,9 s), puis traduction et voix chez l'autre ; les deux micros restent fermés pendant la lecture.
+- « Sans son » (choix par appareil) : texte en très gros, aucune synthèse vocale, micros rouverts aussitôt.
+- Chaque état a une date limite côté serveur (parole, silence radio, traduction, lecture) ; reconnexion automatique après une coupure.
+- Réglages : seuil de parole (12 dB), silence de fin, favoriser ce micro, remesurer le bruit, traitement d'appel du micro.
+- Gain automatique et réduction de bruit coupés (sinon les niveaux ne se comparent pas).
+- Fichiers : public/mains.js, public/capture.js (son en PCM 16 kHz), public/son.js (bip d'essai et bouton « activer le son »), section « Mains libres » de server.mjs.
+
+Tests : `MAINS_DELAI_TRAD=3000 MAINS_DELAI_SILENCE=2500 MAINS_MARGE_LECTURE=2000 PORT=8769 node server.mjs --simulation` puis `node test/mains.mjs`.
+
+Corrigé au passage, pour tous les modes : la traduction DeepSeek revenait parfois vide (la « réflexion » du modèle mangeait les 400 jetons), donc ni texte ni voix chez l'autre. Réflexion coupée.
