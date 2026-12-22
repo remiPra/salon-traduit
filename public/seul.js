@@ -185,6 +185,7 @@ function etiquettes() {
   const deux = (id, cle, balise) => {
     const e = $(id).querySelectorAll(balise);
     COTES.forEach((c, i) => { e[i].textContent = T[langues[c]][cle]; e[i].lang = langues[c]; });
+    e[1].hidden = e[0].textContent === e[1].textContent; // « Pause » ne s’écrit pas deux fois
   };
   deux("pause", enPause ? "reprendre" : "pauseB", "span"); deux("corriger", "corriger", "span");
   deux("demarrer", "commencer", "strong"); deux("demarrer", "poser", "small");
