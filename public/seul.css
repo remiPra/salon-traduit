@@ -42,7 +42,7 @@ body{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:colu
 .cote-a-cote .haut{transform:none}
 #bilan{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:12px;background:#fff;color:#130E2D;-webkit-user-select:text;user-select:text}
 #bilan .actions{display:flex;gap:8px;flex:none}
-#bilan button{flex:1;min-height:52px;border:0;border-radius:14px;background:#F1F2F6;color:#130E2D;font:700 16px inherit;font-family:inherit;cursor:pointer}
+#bilan button{flex:1;min-height:52px;border:0;border-radius:14px;background:#F1F2F6;color:#130E2D;font-family:inherit;font-weight:700;font-size:16px;cursor:pointer}
 #bilan #reprendre{flex:0 0 56px;font-size:22px}
 #bilan #resumer button{background:#4E79FF;color:#fff}
 #bilan button:disabled{opacity:.4;cursor:default}
@@ -52,6 +52,6 @@ body{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:colu
 #fil li{border-left:4px solid #4E79FF;padding-left:10px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
 #fil p+p{color:#5b5873}
 #menu{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;background:#130E2Df2}
-#menu button,#menu a{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:340px;min-height:64px;border:0;border-radius:18px;background:#fff;color:#130E2D;font:700 20px/1.25 inherit;font-family:inherit;text-decoration:none;cursor:pointer}
+#menu button,#menu a{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:340px;min-height:64px;border:0;border-radius:18px;background:#fff;color:#130E2D;font-family:inherit;font-weight:700;font-size:20px;text-decoration:none;cursor:pointer}
 #menu #fin{background:#4E79FF;color:#fff}
 #menu #fermer-menu{max-width:64px;border-radius:50%;background:#2a2350;color:#fff}
