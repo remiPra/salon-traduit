@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="/nav.css"><link rel="stylesheet" href="/style.css">
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1F2EE8"><link rel="apple-touch-icon" href="/icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js")</script>
@@ -18,10 +18,14 @@
   <header class="intro"><h1>Salon traduit</h1><p class="sous">Chacun parle sa langue, l’autre l’entend traduit.</p></header>
 
   <section id="accueil" class="carte" hidden>
-    <fieldset class="modes"><legend>Moteur de traduction</legend>
+    <fieldset class="modes"><legend>Où est l’autre personne ?</legend>
+      <label class="choix"><input type="radio" name="lieu" value="distance" checked><span><strong>À distance</strong><small>Chacun chez soi, avec son appareil.</small></span></label>
+      <label class="choix"><input type="radio" name="lieu" value="piece"><span><strong>Dans la même pièce</strong><small>Chacun son tour, sans vidéo : on appuie pour parler, l’autre entend la traduction quand on a fini. Évite que les deux voix se mélangent.</small></span></label>
+    </fieldset>
+    <fieldset class="modes" id="moteurs"><legend>Moteur de traduction</legend>
       <label class="choix"><input type="radio" name="mode" value="chaine"><span><strong>Conversation libre</strong><small>Deepgram, DeepSeek et Cartesia. Écoute sur serveurs UE, voix clonée possible.</small></span></label>
-      <label class="choix"><input type="radio" name="mode" value="main"><span><strong>Chacun son tour</strong><small>On appuie pour prendre la parole, on rappuie quand on a fini. Texte pas à pas avec Deepgram, puis DeepSeek et Cartesia.</small></span></label>
-      <label class="choix"><input type="radio" name="mode" value="openai" checked><span><strong>OpenAI direct</strong><small>gpt-realtime-translate, voix d’OpenAI, plus rapide.</small></span></label>
+      <label class="choix"><input type="radio" name="mode" value="main"><span><strong>Chacun son tour</strong><small>On appuie pour prendre la parole, on rappuie quand on a fini. Le plus léger : à choisir si la connexion est faible.</small></span></label>
+      <label class="choix"><input type="radio" name="mode" value="openai" checked><span><strong>OpenAI direct</strong><small>gpt-realtime-translate, voix d’OpenAI, traduit pendant qu’on parle. Demande une bonne connexion des deux côtés.</small></span></label>
     </fieldset>
     <button id="creer" class="principal">Créer un salon</button>
     <p class="aide">Vous recevrez un lien à envoyer à la personne avec qui vous voulez parler.</p>
@@ -34,7 +38,7 @@
       <select id="langue"><option value="fr">Français</option><option value="en">English</option><option value="es">Español</option><option value="zh">中文</option><option value="ar">العربية</option></select>
     </label>
     <label class="case" id="case-voix" hidden><input type="checkbox" id="voix-remi" checked> Utiliser ma voix clonée (hôte seulement)</label>
-    <label class="case"><input type="checkbox" id="video" checked> Vidéo</label>
+    <label class="case" id="case-video"><input type="checkbox" id="video"> <span>Vidéo <small id="video-aide">(à éviter si la connexion est faible)</small></span></label>
     <p class="conseil">Casque conseillé : sinon votre micro peut réentendre la voix traduite.</p>
     <button id="entrer" class="principal">Entrer</button>
   </section>
@@ -53,6 +57,8 @@
         <div class="infos">
           <p id="mode-actif" class="mode-actif"></p>
           <p id="statut" class="statut">Connexion...</p>
+          <p id="reseau" class="reseau" hidden></p>
+          <div id="suggestion" class="suggestion" hidden><p id="suggestion-texte"></p><button id="suggestion-oui" class="principal">Passer en « chacun son tour »</button></div>
           <p id="delai-mesure" class="delai-mesure"></p>
         </div>
         <div class="barre commandes">

@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 8760);
@@ -23,6 +24,11 @@ const RACINE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]
 const DG_HOTE = "api.eu.deepgram.com"; // serveur européen
 const MODELE = "deepseek/deepseek-v4.1-flash";
 const VOIX_REMI = "21be18b1-fed8-4962-810e-b471995eda87"; // voix clonée de Rémi (avatar-remi)
+// Serveurs d'aide à la liaison directe entre les deux appareils (vidéo, et voix en mode OpenAI).
+// Par défaut un simple STUN : sur certains réseaux mobiles la liaison directe échoue, il faut alors un relais TURN.
+// ICE_SERVERS (facultatif) = liste JSON, ex. [{"urls":"turn:...","username":"...","credential":"..."}]
+let ICE = [{ urls: "stun:stun.l.google.com:19302" }];
+try { if (process.env.ICE_SERVERS) ICE = JSON.parse(process.env.ICE_SERVERS); } catch { console.error("ICE_SERVERS illisible, STUN par défaut."); }
 const LANGUES = { fr: "français", en: "anglais", es: "espagnol", zh: "chinois (mandarin, caractères simplifiés)", ar: "arabe" };
 
 // ---------- Clés ----------
@@ -145,7 +151,8 @@ function bipWav() {
   return { audio: b.toString("base64"), mime: "audio/wav" };
 }
 
-async function synthese(texte, langue, voixRemi) {
+// MP3 mono : 64 kb/s suffit pour une voix (2 fois plus léger qu'avant) ; 32 kb/s si celui qui écoute a un réseau faible.
+async function synthese(texte, langue, voixRemi, reseauFaible) {
   if (SIMU) return bipWav();
   const voix = voixRemi ? VOIX_REMI : await voixPour(langue);
   const r = await fetch("https://api.cartesia.ai/tts/bytes", {
@@ -153,7 +160,7 @@ async function synthese(texte, langue, voixRemi) {
     headers: { "X-API-Key": cles.cartesia, "Cartesia-Version": "2025-04-16", "Content-Type": "application/json" },
     body: JSON.stringify({
       model_id: "sonic-3", transcript: texte, language: langue, voice: { mode: "id", id: voix },
-      output_format: { container: "mp3", bit_rate: 128000, sample_rate: 44100 },
+      output_format: { container: "mp3", bit_rate: reseauFaible ? 32000 : 64000, sample_rate: 24000 },
     }),
   });
   if (!r.ok) throw new Error(`Cartesia ${r.status}`);
@@ -187,10 +194,17 @@ const serveur = http.createServer(async (req, res) => {
   if (req.method === "POST" && u.pathname === "/api/salon" && !connecte(req)) { res.writeHead(401); return res.end("{}"); }
   if (req.method === "POST" && u.pathname === "/api/salon") {
     const c = code(), hote = crypto.randomBytes(12).toString("hex");
-    const mode = ["openai", "main"].includes(u.searchParams.get("mode")) ? u.searchParams.get("mode") : "chaine";
-    salons.set(c, { hote, mode, membres: new Map(), cree: Date.now() });
+    // « Même pièce » : toujours chacun son tour (sinon chaque micro entend aussi l'autre personne et les deux appareils parlent en même temps).
+    const memePiece = u.searchParams.get("piece") === "1";
+    const mode = memePiece ? "main" : ["openai", "main"].includes(u.searchParams.get("mode")) ? u.searchParams.get("mode") : "chaine";
+    salons.set(c, { hote, mode, memePiece, membres: new Map(), cree: Date.now() });
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ code: c, hote }));
+  }
+  if (req.method === "GET" && u.pathname === "/api/salon-info") {
+    const s = salons.get(u.searchParams.get("salon") || "");
+    res.writeHead(s ? 200 : 404, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    return res.end(JSON.stringify(s ? { mode: s.mode, memePiece: !!s.memePiece } : {}));
   }
   if (req.method === "POST" && u.pathname === "/api/jeton") {
     const s = salons.get(u.searchParams.get("salon") || "");
@@ -247,8 +261,11 @@ const serveur = http.createServer(async (req, res) => {
   const fichier = u.pathname === "/" ? "/index.html" : u.pathname;
   if (!/^\/[a-z0-9-]+\.(html|js|css|png|webmanifest)$/.test(fichier)) { res.writeHead(404); return res.end(); }
   try {
-    const corps = await readFile(path.join(RACINE, "public", fichier));
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(fichier)], "Cache-Control": "no-store" });
+    let corps = await readFile(path.join(RACINE, "public", fichier));
+    const tetes = { "Content-Type": TYPES[path.extname(fichier)], "Cache-Control": "no-store" };
+    // Pages et scripts compressés : environ 4 fois moins lourd à charger sur un réseau lent.
+    if (!fichier.endsWith(".png") && /\bgzip\b/.test(req.headers["accept-encoding"] || "")) { corps = zlib.gzipSync(corps); tetes["Content-Encoding"] = "gzip"; tetes.Vary = "Accept-Encoding"; }
+    res.writeHead(200, tetes);
     res.end(corps);
   } catch { res.writeHead(404); res.end(); }
 });
@@ -296,7 +313,7 @@ wss.on("connection", (ws) => {
       const langue = LANGUES[m.langue] ? m.langue : "fr";
       moi = { ws, nom: String(m.nom || "Invité").slice(0, 30), langue, hote: m.hote === salon.hote };
       salon.membres.set(id, moi);
-      envoyer(ws, { type: "bienvenue", mode: salon.mode, hote: moi.hote, initiateur: salon.membres.size === 2 });
+      envoyer(ws, { type: "bienvenue", mode: salon.mode, memePiece: !!salon.memePiece, ice: ICE, hote: moi.hote, initiateur: salon.membres.size === 2 });
       etat(salon);
       if (salon.membres.size === 2) for (const o of autres(salon, id)) envoyer(o.ws, { type: "pair-arrive" });
       return;
@@ -307,6 +324,17 @@ wss.on("connection", (ws) => {
       if (!moi.hote) return;
       for (const [k, v] of salons) if (v === salon) salons.delete(k);
       for (const o of salon.membres.values()) envoyer(o.ws, { type: "ferme" });
+      return;
+    }
+    // Mesure du réseau : le navigateur envoie un ping, on répond tout de suite.
+    // (En simulation, SIMU_LATENCE=1500 retarde la réponse pour jouer un réseau faible dans les tests.)
+    if (m.type === "ping") return void setTimeout(() => envoyer(ws, { type: "pong", t: m.t }), SIMU ? Number(process.env.SIMU_LATENCE || 0) : 0);
+    if (m.type === "reseau") { moi.reseauFaible = m.qualite === "faible"; return; }
+    // Passer tout le salon en « chacun son tour » (bouton proposé quand le réseau est faible ou que les deux sont dans la même pièce).
+    if (m.type === "changer-mode") {
+      if (salon.mode === "main" && (salon.memePiece || !m.memePiece)) return;
+      salon.mode = "main"; salon.memePiece = salon.memePiece || !!m.memePiece; salon.main = null; salon.file = [];
+      for (const o of salon.membres.values()) envoyer(o.ws, { type: "recharger" });
       return;
     }
     if (m.type === "signal") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "signal", data: m.data }); return; }
@@ -332,7 +360,19 @@ wss.on("connection", (ws) => {
       }
       return;
     }
-    if (m.type === "vad") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "vad", debut: Number(m.debut) || 0, fin: Number(m.fin) || 0 }); return; }
+    if (m.type === "vad") {
+      for (const o of autres(salon, id)) envoyer(o.ws, { type: "vad", debut: Number(m.debut) || 0, fin: Number(m.fin) || 0 });
+      // Même pièce ? Si les deux micros se déclenchent presque toujours au même instant, c'est qu'ils entendent la même voix.
+      if (m.debut && salon.mode !== "main" && !salon.suggere) {
+        const now = Date.now(); moi.dernierDebut = now; salon.debuts = (salon.debuts || 0) + 1;
+        if (autres(salon, id).some((o) => o.dernierDebut && now - o.dernierDebut < 350)) salon.ensemble = (salon.ensemble || 0) + 1;
+        if (salon.ensemble >= 3 && salon.ensemble / salon.debuts >= 0.25) {
+          salon.suggere = true;
+          for (const o of salon.membres.values()) envoyer(o.ws, { type: "suggestion", raison: "piece" });
+        }
+      }
+      return;
+    }
     if (m.type === "voix") { if (moi.hote) moi.voixRemi = !!m.remi; return; }
     if (m.type === "chat") {
       const texte = String(m.texte || "").trim().slice(0, 500);
@@ -369,7 +409,7 @@ wss.on("connection", (ws) => {
         try {
           const traduit = o.langue === moi.langue ? texte : await traduire(texte, moi.langue, o.langue, (moi.passe || []).join(" "));
           const t1 = Date.now();
-          const son = await synthese(traduit, o.langue, moi.hote && moi.voixRemi);
+          const son = await synthese(traduit, o.langue, moi.hote && moi.voixRemi, o.reseauFaible);
           const delai = Date.now() - t0 + (Number(m.attente) || 0);
           envoyer(o.ws, { type: "traduit", id: id_, de: moi.nom, texte: traduit, ...son, delai, tTrad: t1 - t0 });
           envoyer(ws, { type: "traduit-envoye", id: id_, texte: traduit, delai });

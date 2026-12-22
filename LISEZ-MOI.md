@@ -21,3 +21,17 @@ Mode OpenAI : chaque navigateur reçoit la voix d'origine de l'autre (WebRTC, ja
 
 Mesure : chaque page repère sa propre parole (niveau du micro) et l'envoie à l'autre, qui note le début de la voix traduite. Juste sur une même machine (même horloge), indicatif entre deux appareils.
 Test réel : `node test/mesure.mjs chaine 45` ou `node test/mesure.mjs openai 45` (faux micro = `test/audio/phrase-fr.wav`, fabriqué par `test/fabriquer-audio.mjs`).
+
+## Réseau faible et même pièce (22/12/2026)
+
+Retour d'essai réel : très lent sur téléphone quand la connexion est mauvaise, et les deux voix en même temps.
+- Accueil : question « Où est l'autre personne ? ». « Dans la même pièce » = toujours chacun son tour (mode `main`), sans vidéo ni liaison directe entre appareils.
+- Détection : si les deux micros se déclenchent au même instant plusieurs fois (ils entendent la même voix), un bandeau propose de passer en chacun son tour (`changer-mode`, les deux pages repassent par « Entrer »).
+- Vidéo décochée par défaut, petite image (320 x 240, 15 i/s, 250 kb/s au plus), coupée toute seule si la connexion devient faible.
+- Indicateur « Connexion : bonne / moyenne / faible » (aller-retour jusqu'au serveur toutes les 4 s + pertes de la liaison directe). En mode OpenAI, connexion faible ou liaison directe impossible = bandeau qui propose le mode léger.
+- Son plus léger : micro vers Deepgram à 24 kb/s, voix Cartesia en MP3 64 kb/s (32 kb/s si celui qui écoute a un réseau faible) au lieu de 128 kb/s.
+- Pages compressées (gzip), police Google qui ne bloque plus l'affichage.
+- `ICE_SERVERS` (facultatif, JSON) : pour ajouter un relais TURN. Sans lui, la liaison directe (vidéo, et voix du mode OpenAI) échoue sur certains réseaux mobiles.
+
+Tests : `PORT=8769 node server.mjs --simulation` puis `BASE=http://127.0.0.1:8769 node test/e2e.mjs` ; réseau faible : relancer le serveur avec `SIMU_LATENCE=1500` puis `node test/e2e.mjs faible`.
+Pas encore essayé avec de vraies voix ni les vraies clés (Cartesia 64 kb/s, détection même pièce).

@@ -157,3 +157,14 @@ body .carte-cout:nth-of-type(2){animation-delay:.08s}
 .calc label{display:flex;align-items:center;gap:10px;font-weight:700}
 body .calc input:not([type=checkbox]){width:120px}
 .couts .note{font-size:16px;line-height:1.5}
+
+/* Qualité du réseau et proposition de changer de mode */
+.reseau{margin:0;font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:8px;color:#4d4a68}
+.reseau::before{content:"";width:10px;height:10px;border-radius:50%;background:#2fbf71}
+.reseau.moyenne::before{background:#F08A24}
+.reseau.faible::before{background:var(--rouge)}
+.reseau.faible{color:var(--rouge)}
+.suggestion{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:16px;background:#FFF4E5;border-left:4px solid #F08A24}
+.suggestion[hidden]{display:none}
+.suggestion p{margin:0;font-size:16.5px;line-height:1.4;font-weight:600}
+.case small{color:#4d4a68;font-size:14.5px}
