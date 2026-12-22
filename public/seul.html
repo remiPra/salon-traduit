@@ -14,12 +14,9 @@
   <p class="petit"></p>
 </section>
 <nav class="milieu">
-  <a href="/" aria-label="Retour à l’accueil">✕</a>
+  <button id="ouvrir" type="button" aria-label="Menu" aria-expanded="false">☰</button>
   <button id="pause" type="button"><span></span><span></span></button>
   <button id="corriger" type="button" disabled><span></span><span></span></button>
-  <button id="voix" type="button" aria-pressed="false" aria-label="Voix / Voice">🔇</button>
-  <button id="retourner" type="button" aria-label="Retourner le texte du haut / Flip">↻</button>
-  <button id="fin" type="button"><span></span><span></span></button>
   <div class="vu" aria-hidden="true"><span id="barre"></span></div>
 </nav>
 <section class="moitie bas" id="m-bas">
@@ -28,6 +25,13 @@
   <p class="petit"></p>
 </section>
 <button id="demarrer" type="button" hidden><strong></strong><strong></strong><small></small><small></small></button>
+<div id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+  <button id="fin" type="button"><span></span><span></span></button>
+  <button id="voix" type="button" aria-pressed="false"></button>
+  <button id="retourner" type="button"></button>
+  <a href="/"></a>
+  <button id="fermer-menu" type="button">✕</button>
+</div>
 <div id="bilan" role="dialog" aria-modal="true" aria-label="Conversation" hidden>
   <div class="actions">
     <button id="reprendre" type="button">←</button>
