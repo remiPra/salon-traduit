@@ -5,6 +5,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/nav.css"><link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1F2EE8"><link rel="apple-touch-icon" href="/icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js")</script>
 <title>Salon traduit</title>
 </head>
 <body class="page-salon">
@@ -17,9 +19,9 @@
 
   <section id="accueil" class="carte" hidden>
     <fieldset class="modes"><legend>Moteur de traduction</legend>
-      <label class="choix"><input type="radio" name="mode" value="chaine" checked><span><strong>Conversation libre</strong><small>Deepgram, DeepSeek et Cartesia. Écoute sur serveurs UE, voix clonée possible.</small></span></label>
+      <label class="choix"><input type="radio" name="mode" value="chaine"><span><strong>Conversation libre</strong><small>Deepgram, DeepSeek et Cartesia. Écoute sur serveurs UE, voix clonée possible.</small></span></label>
       <label class="choix"><input type="radio" name="mode" value="main"><span><strong>Chacun son tour</strong><small>On appuie pour prendre la parole, on rappuie quand on a fini. Texte pas à pas avec Deepgram, puis DeepSeek et Cartesia.</small></span></label>
-      <label class="choix"><input type="radio" name="mode" value="openai"><span><strong>OpenAI direct</strong><small>gpt-realtime-translate, voix d’OpenAI, plus rapide.</small></span></label>
+      <label class="choix"><input type="radio" name="mode" value="openai" checked><span><strong>OpenAI direct</strong><small>gpt-realtime-translate, voix d’OpenAI, plus rapide.</small></span></label>
     </fieldset>
     <button id="creer" class="principal">Créer un salon</button>
     <p class="aide">Vous recevrez un lien à envoyer à la personne avec qui vous voulez parler.</p>
@@ -38,8 +40,11 @@
   </section>
 
   <section id="salon" hidden>
+    <button id="fermer" class="principal" hidden>Terminer la discussion</button>
     <div id="lien-bloc" class="lien-bloc" hidden>
-      <p class="etiquette">Lien à envoyer</p>
+      <p class="etiquette">À scanner avec l’autre appareil</p>
+      <div id="qr" style="width:240px;max-width:100%;align-self:center;margin:0 auto .75rem;background:#fff;border-radius:12px" role="img" aria-label="QR code du salon"></div>
+      <p class="etiquette">Ou lien à envoyer</p>
       <div class="lien"><input id="lien" readonly aria-label="Lien du salon"><button id="copier">Copier</button></div>
     </div>
     <div class="scene">
@@ -72,6 +77,7 @@
     </div>
   </section>
 </main>
+<script src="/qrcode.js"></script>
 <script src="/app.js"></script>
 <script src="/anim.js" defer></script>
 </body>

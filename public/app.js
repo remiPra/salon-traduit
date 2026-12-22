@@ -19,6 +19,7 @@ function statut(t) { $("statut").textContent = t; }
 
 // ---------- Accueil ----------
 if (!SALON) {
+  if (params.get("fin")) document.querySelector(".intro .sous").textContent = "La discussion est terminée.";
   $("accueil").hidden = false;
   $("creer").onclick = async () => {
     const mode = document.querySelector("input[name=mode]:checked")?.value || "chaine";
@@ -31,7 +32,7 @@ if (!SALON) {
   $("entree").hidden = false;
   $("code-salon").textContent = SALON;
   $("nom").value = localStorage.getItem("salon-nom") || "";
-  $("langue").value = localStorage.getItem("salon-langue") || (navigator.language || "fr").slice(0, 2).replace(/^(?!fr|en|es|zh|ar).*/, "en");
+  $("langue").value = params.get("l") || localStorage.getItem("salon-langue") || (navigator.language || "fr").slice(0, 2).replace(/^(?!fr|en|es|zh|ar).*/, "en");
   if (HOTE) $("case-voix").hidden = false;
   $("entrer").onclick = entrer;
 }
@@ -41,7 +42,17 @@ async function entrer() {
   const langue = $("langue").value;
   localStorage.setItem("salon-nom", nom); localStorage.setItem("salon-langue", langue);
   $("entree").hidden = true; $("salon").hidden = false;
-  if (HOTE) { $("lien-bloc").hidden = false; $("lien").value = `${location.origin}/?salon=${SALON}`; }
+  if (HOTE) {
+    // L'invité arrive avec l'autre langue déjà choisie : chinois si l'hôte parle français, sinon français.
+    const lien = `${location.origin}/?salon=${SALON}&l=${langue === "fr" ? "zh" : "fr"}`;
+    $("lien-bloc").hidden = false; $("lien").value = lien;
+    const qr = qrcode(0, "M"); qr.addData(lien); qr.make();
+    $("qr").innerHTML = qr.createSvgTag({ scalable: true, margin: 4 });
+  }
+  if (HOTE) {
+    $("fermer").hidden = false;
+    $("fermer").onclick = () => ws?.send(JSON.stringify({ type: "fermer" }));
+  }
   $("copier").onclick = () => navigator.clipboard.writeText($("lien").value).then(() => ($("copier").textContent = "Copié"));
   try {
     flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: $("video").checked });
@@ -69,6 +80,7 @@ function connecter(nom, langue) {
   };
   ws.onmessage = async (e) => {
     const m = JSON.parse(e.data);
+    if (m.type === "ferme") { location.replace("/?fin=1"); return; }
     if (m.type === "erreur") statut(m.texte);
     if (m.type === "membres") statut(m.liste.length < 2 ? "En attente de l'autre personne..." : `En ligne : ${m.liste.map((x) => `${x.nom} (${x.langue})`).join(", ")}`);
     if (m.type === "bienvenue") {

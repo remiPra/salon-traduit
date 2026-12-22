@@ -172,7 +172,7 @@ function etat(salon) {
 }
 
 // ---------- HTTP ----------
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const serveur = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (req.method === "POST" && u.pathname === "/api/entrer") {
@@ -245,7 +245,7 @@ const serveur = http.createServer(async (req, res) => {
     } catch (e) { console.error("jeton OpenAI :", e.message); res.writeHead(502); return res.end(JSON.stringify({ erreur: "Traduction OpenAI indisponible." })); }
   }
   const fichier = u.pathname === "/" ? "/index.html" : u.pathname;
-  if (!/^\/[a-z0-9-]+\.(html|js|css)$/.test(fichier)) { res.writeHead(404); return res.end(); }
+  if (!/^\/[a-z0-9-]+\.(html|js|css|png|webmanifest)$/.test(fichier)) { res.writeHead(404); return res.end(); }
   try {
     const corps = await readFile(path.join(RACINE, "public", fichier));
     res.writeHead(200, { "Content-Type": TYPES[path.extname(fichier)], "Cache-Control": "no-store" });
@@ -302,6 +302,13 @@ wss.on("connection", (ws) => {
       return;
     }
     if (!salon || !moi) return;
+    // Seul l'hôte (celui qui a ouvert le salon) peut fermer la discussion, pour les deux.
+    if (m.type === "fermer") {
+      if (!moi.hote) return;
+      for (const [k, v] of salons) if (v === salon) salons.delete(k);
+      for (const o of salon.membres.values()) envoyer(o.ws, { type: "ferme" });
+      return;
+    }
     if (m.type === "signal") { for (const o of autres(salon, id)) envoyer(o.ws, { type: "signal", data: m.data }); return; }
     if (m.type === "interim") {
       const texte = String(m.texte || "").slice(0, 500);
