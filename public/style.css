@@ -168,6 +168,10 @@ body .calc input:not([type=checkbox]){width:120px}
 .suggestion[hidden]{display:none}
 .suggestion p{margin:0;font-size:16.5px;line-height:1.4;font-weight:600}
 .case small{color:#4d4a68;font-size:14.5px}
+.lien-seul{display:flex;flex-direction:column;gap:4px;padding:18px;border:2px solid var(--bleu);border-radius:20px;color:var(--nuit);text-decoration:none;cursor:pointer}
+.lien-seul:hover{background:#F3F6FF}
+.lien-seul strong{font-size:19px}
+.lien-seul small{font-size:15.5px;color:#4d4a68;line-height:1.45}
 
 /* Mains libres : un grand état lisible de loin, un seul gros bouton */
 body.mains .colonne-video,body.mains .chat,body.mains #fermer{display:none}

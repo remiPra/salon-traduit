@@ -57,3 +57,14 @@ Après les essais réels (téléphone Android avec oreillettes + iPad) :
 - Trace du serveur (sortie standard) : codes et chiffres seulement, jamais le contenu des phrases. Pas de MediaRecorder dans ce mode (son en PCM).
 
 Corrigé au passage, pour tous les modes : la traduction DeepSeek revenait parfois vide (la « réflexion » du modèle mangeait les 400 jetons), donc ni texte ni voix chez l'autre. Réflexion coupée.
+
+## Un seul téléphone (public/seul.html, 22/12/2026)
+
+Lien depuis l'accueil. Le téléphone posé entre deux personnes : français en bas, chinois retourné en haut. Micro toujours ouvert, texte seulement, ni salon ni QR code.
+- Début à la voix, fin au silence et aux mots (écoute en direct Deepgram « multi »).
+- Langue : POST /api/seul fait trois écoutes Deepgram en différé (multi, fr, zh-CN). Deepgram ne détecte pas bien « français ou chinois » en une seule. Aucune clé nouvelle.
+- Essais sur voix de synthèse : 26 sur 28 avant l'écoute chinoise ; « 什么？» reste raté. Bouton « Mauvaise langue » : relit la même phrase dans l'autre langue.
+- Protection : mot de passe du salon (SALON_HASH), 40 phrases par minute et par adresse, 120 au total, 34 s de son au plus.
+- Tests : `PORT=8769 node server.mjs --simulation` puis `node test/seul.mjs` ; avec `SALON_HASH` = sha256 de « essai » : `node test/seul.mjs mdp`.
+
+Corrigé pour tous les modes : le contexte envoyé au traducteur était parfois traduit à la place de la phrase. Il est maintenant dans la consigne.

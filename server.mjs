@@ -97,9 +97,9 @@ const CONSIGNE_LANGUE = {
 async function traduire(texte, de, vers, contexte = "", signal = undefined) {
   if (SIMU) return `[${vers}] ${texte}`;
   const consigne = `Tu es interprète. Traduis du ${LANGUES[de]} vers le ${LANGUES[vers]}, ton oral et naturel. ${CONSIGNE_LANGUE[vers] || ""} Si la phrase semble coupée, traduis le sens le plus probable. Réponds uniquement par la traduction, rien d'autre.`;
-  const messages = [{ role: "system", content: consigne }];
-  if (contexte) messages.push({ role: "user", content: `Contexte (déjà dit juste avant, ne pas traduire) : ${contexte}` });
-  messages.push({ role: "user", content: texte });
+  // Le contexte va dans la consigne : envoyé comme un message à part, le modèle le traduisait à la place de la phrase.
+  const avant = contexte ? ` Pour comprendre seulement, voici ce qui a été dit juste avant (ne le traduis pas, ne le répète pas) : « ${contexte} ». Traduis uniquement le message suivant.` : "";
+  const messages = [{ role: "system", content: consigne + avant }, { role: "user", content: texte }];
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST", signal,
     headers: { Authorization: `Bearer ${cles.openrouter}`, "Content-Type": "application/json", "X-Title": "Salon traduit" },
@@ -327,6 +327,63 @@ setInterval(() => {
   }
 }, 5000);
 
+// ---------- Un seul téléphone (/seul.html) ----------
+// Deepgram ne sait pas détecter « français ou chinois » sur une phrase courte en une seule écoute. On en lance trois :
+// « multi » (très bon en chinois, rate le français court), « fr » et « zh ». Chinois si « multi » rend des caractères chinois,
+// ou si l'écoute chinoise est nettement plus sûre que la française (mots très courts comme « 好的 »).
+const CHINOIS = /[\u3400-\u9fff]/;
+let simuSeul = "fr"; // simulation : ce que la prochaine phrase « contient » (fr, zh, vide, erreur)
+async function ecoute(audio, langue) {
+  const r = await fetch(`https://${DG_HOTE}/v1/listen?model=nova-3&${langue}&encoding=linear16&sample_rate=16000&smart_format=true&mip_opt_out=true`, {
+    method: "POST", headers: { Authorization: `Token ${cles.deepgram}`, "Content-Type": "application/octet-stream" }, body: audio, signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) throw new Error(`Deepgram ${r.status}`);
+  const d = await r.json();
+  const a = d.results?.channels?.[0]?.alternatives?.[0] || {};
+  const texte = String(a.transcript || "").trim().replace(/(?<=[\u3000-\u9fff，。？！]) +(?=[\u3000-\u9fff])/g, "").replace(/(\p{L}['’]) +/gu, "$1");
+  return { texte, confiance: a.confidence || 0 };
+}
+async function reconnaitre(audio, force) {
+  if (SIMU) {
+    if (simuSeul === "erreur") throw new Error("panne simulée");
+    const l = force === "auto" ? simuSeul : force;
+    return { langue: l, texte: simuSeul === "vide" ? "" : l === "zh" ? "这个多少钱？" : "Combien ça coûte ?" };
+  }
+  if (force === "zh") return { langue: "zh", texte: (await ecoute(audio, "language=zh-CN")).texte };
+  if (force === "fr") return { langue: "fr", texte: (await ecoute(audio, "language=fr")).texte };
+  const [multi, fr, zh] = await Promise.all([ecoute(audio, "language=multi&language_hint=fr&language_hint=zh"), ecoute(audio, "language=fr"), ecoute(audio, "language=zh-CN")]);
+  if (CHINOIS.test(multi.texte)) return { langue: "zh", texte: multi.texte };
+  if (CHINOIS.test(zh.texte) && zh.confiance >= 0.8 && zh.confiance > fr.confiance + 0.03) return { langue: "zh", texte: zh.texte };
+  return { langue: "fr", texte: fr.texte };
+}
+// Garde-fou contre les abus : 40 phrases par minute et par adresse, 120 au total.
+let minute = 0, total = 0; const parAdresse = new Map();
+function tropVite(req) {
+  const m = Math.floor(Date.now() / 60000); if (m !== minute) { minute = m; total = 0; parAdresse.clear(); }
+  const a = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress).split(",").pop().trim();
+  parAdresse.set(a, (parAdresse.get(a) || 0) + 1);
+  return ++total > 120 || parAdresse.get(a) > 40;
+}
+async function phraseSeule(req, res, u) {
+  const rendre = (code, corps) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(corps)); };
+  if (!connecte(req)) return rendre(401, {});
+  if (tropVite(req)) return rendre(429, {});
+  const morceaux = []; let taille = 0;
+  for await (const b of req) { taille += b.length; if (taille > 1.1e6) return rendre(413, { erreur: "reco" }); morceaux.push(b); } // environ 34 s
+  const force = ["fr", "zh"].includes(u.searchParams.get("langue")) ? u.searchParams.get("langue") : "auto";
+  let lu;
+  try { lu = await reconnaitre(Buffer.concat(morceaux), force); }
+  catch (e) { console.error("seul, reconnaissance :", e.message); return rendre(502, { erreur: "reco" }); }
+  if (!lu.texte) return rendre(200, { vide: true });
+  let contexte = ""; try { contexte = String(JSON.parse(decodeURIComponent(String(req.headers["x-contexte"] || "{}")))[lu.langue] || "").slice(-150); } catch { /* ignoré */ }
+  const t0 = Date.now();
+  try {
+    const traduction = await traduire(lu.texte.slice(0, 1000), lu.langue, lu.langue === "fr" ? "zh" : "fr", contexte, AbortSignal.timeout(12000));
+    console.log(new Date().toISOString().slice(11, 19), "seul", lu.langue, "|", lu.texte.length, "caractères | traduction", Date.now() - t0, "ms |", force);
+    return rendre(200, { ...lu, traduction });
+  } catch (e) { console.error("seul, traduction :", e.message); return rendre(200, { ...lu, erreur: "traduction" }); }
+}
+
 // ---------- HTTP ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const serveur = http.createServer(async (req, res) => {
@@ -340,6 +397,8 @@ const serveur = http.createServer(async (req, res) => {
     } else res.writeHead(303, { Location: "/entrer.html?faux=1" });
     return res.end();
   }
+  if (req.method === "POST" && u.pathname === "/api/seul") return phraseSeule(req, res, u);
+  if (SIMU && u.pathname === "/api/simu-seul") { simuSeul = u.searchParams.get("prochain") || "fr"; res.writeHead(200); return res.end("ok"); }
   if (req.method === "POST" && u.pathname === "/api/salon" && !connecte(req)) { res.writeHead(401); return res.end("{}"); }
   if (req.method === "POST" && u.pathname === "/api/salon") {
     const c = code(), hote = crypto.randomBytes(12).toString("hex");

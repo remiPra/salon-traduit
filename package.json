@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node server.mjs",
     "simulation": "node server.mjs --simulation",
-    "lint": "node --check server.mjs && node --check public/app.js && node --check public/mains.js && node --check public/son.js && node --check public/capture.js && node --check test/mains.mjs && node --check test/e2e.mjs"
+    "lint": "node --check server.mjs && node --check public/app.js && node --check public/mains.js && node --check public/son.js && node --check public/capture.js && node --check test/mains.mjs && node --check public/seul.js && node --check test/seul.mjs && node --check test/e2e.mjs"
   },
   "dependencies": { "ws": "^8.18.0" },
   "devDependencies": { "playwright-core": "^1.49.0" }

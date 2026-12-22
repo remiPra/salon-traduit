@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<link rel="stylesheet" href="/seul.css">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#130E2D"><link rel="apple-touch-icon" href="/icone-192.png">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js")</script>
+<title>Un seul téléphone</title>
+</head>
+<body>
+<section class="moitie haut" id="m-zh" lang="zh">
+  <p class="etat" role="status"></p>
+  <div class="zone"><p class="grand"></p></div>
+  <p class="petit"></p>
+</section>
+<nav class="milieu">
+  <a href="/" aria-label="Retour à l’accueil">✕</a>
+  <button id="pause" type="button"><span>Pause</span><span lang="zh">暂停</span></button>
+  <button id="corriger" type="button" disabled><span>⇄ Mauvaise langue</span><span lang="zh">语言错了</span></button>
+  <div class="vu" aria-hidden="true"><span id="barre"></span></div>
+</nav>
+<section class="moitie bas" id="m-fr" lang="fr">
+  <p class="etat" role="status"></p>
+  <div class="zone"><p class="grand"></p></div>
+  <p class="petit"></p>
+</section>
+<button id="demarrer" type="button" hidden><strong>Commencer</strong><strong lang="zh">开始</strong><small>Posez le téléphone entre vous deux.</small><small lang="zh">把手机放在两人中间。</small></button>
+<form id="acces" hidden>
+  <p>Mot de passe / <span lang="zh">密码</span></p>
+  <input name="mdp" type="password" autocomplete="current-password" aria-label="Mot de passe">
+  <p id="faux" hidden>Mot de passe incorrect.</p>
+  <button>Entrer</button>
+</form>
+<script src="/seul.js"></script>
+</body>
+</html>
