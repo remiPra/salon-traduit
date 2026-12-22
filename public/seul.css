@@ -16,7 +16,7 @@ body{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:colu
 .zone{flex:1;min-height:0;overflow:auto;display:flex}
 .grand{margin:auto;width:100%;font-weight:700;line-height:1.22;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .petit{font-size:16px;line-height:1.3;color:#c9c7dc;max-height:3.9em;overflow:auto;overflow-wrap:anywhere;flex:none}
-.milieu{position:relative;flex:none;display:grid;grid-template-columns:52px 1fr 1.4fr;gap:8px;padding:8px;background:#fff}
+.milieu{position:relative;flex:none;display:grid;grid-template-columns:40px 1fr 1.3fr 40px 1fr;gap:8px;padding:8px;background:#fff}
 .milieu a,.milieu button{min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:0;border-radius:14px;background:#F1F2F6;color:#130E2D;font:700 14px/1.25 inherit;font-family:inherit;text-decoration:none;cursor:pointer}
 .milieu a{font-size:20px}
 .milieu button:disabled{opacity:.4;cursor:default}
@@ -30,3 +30,24 @@ body{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:colu
 #acces input{width:100%;max-width:320px;min-height:58px;border-radius:16px;border:0;padding:0 16px;font-size:20px}
 #acces button{min-height:58px;width:100%;max-width:320px;border:0;border-radius:16px;background:#4E79FF;color:#fff;font:700 19px inherit;cursor:pointer}
 #faux{color:#ffb4bd}
+/* L’autre parle : grand bandeau orange qui bat, l’ancien texte s’efface */
+.moitie.attends .etat{font-size:22px;color:#130E2D;background:#F08A24;border-radius:14px;padding:6px 14px;animation:bat 1s ease-in-out infinite}
+.moitie.attends .etat::before{background:#130E2D}
+.moitie.attends .tete{flex-direction:column;gap:8px}
+.moitie.attends .zone{opacity:.3}
+@keyframes bat{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.moitie.attends .etat{animation:none}}
+.milieu a,.milieu button{padding:4px;text-align:center;min-width:0}
+.milieu #retourner{font-size:22px}
+.cote-a-cote .haut{transform:none}
+#bilan{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:12px;background:#fff;color:#130E2D;-webkit-user-select:text;user-select:text}
+#bilan .actions{display:flex;gap:8px;flex:none}
+#bilan button{flex:1;min-height:52px;border:0;border-radius:14px;background:#F1F2F6;color:#130E2D;font:700 16px inherit;font-family:inherit;cursor:pointer}
+#bilan #reprendre{flex:0 0 56px;font-size:22px}
+#bilan #resumer button{background:#4E79FF;color:#fff}
+#bilan button:disabled{opacity:.4;cursor:default}
+#bilan .note{font-size:14px;color:#5b5873}
+#resume{white-space:pre-wrap;font:500 17px/1.45 inherit;font-family:inherit;background:#FFF6D6;border-radius:14px;padding:12px;flex:none}
+#fil{list-style:none;display:flex;flex-direction:column;gap:10px}
+#fil li{border-left:4px solid #4E79FF;padding-left:10px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+#fil p+p{color:#5b5873}

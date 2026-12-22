@@ -17,6 +17,8 @@
   <a href="/" aria-label="Retour à l’accueil">✕</a>
   <button id="pause" type="button"><span></span><span></span></button>
   <button id="corriger" type="button" disabled><span></span><span></span></button>
+  <button id="retourner" type="button" aria-label="Retourner le texte du haut / Flip">↻</button>
+  <button id="fin" type="button"><span></span><span></span></button>
   <div class="vu" aria-hidden="true"><span id="barre"></span></div>
 </nav>
 <section class="moitie bas" id="m-bas">
@@ -25,6 +27,17 @@
   <p class="petit"></p>
 </section>
 <button id="demarrer" type="button" hidden><strong></strong><strong></strong><small></small><small></small></button>
+<div id="bilan" role="dialog" aria-modal="true" aria-label="Conversation" hidden>
+  <div class="actions">
+    <button id="reprendre" type="button">←</button>
+    <button id="partager" type="button"></button>
+    <button id="effacer" type="button"></button>
+  </div>
+  <div class="actions" id="resumer"></div>
+  <p class="note"></p>
+  <pre id="resume" hidden></pre>
+  <ol id="fil"></ol>
+</div>
 <form id="acces" hidden>
   <p>Mot de passe / Password / <span lang="zh">密码</span></p>
   <input name="mdp" type="password" autocomplete="current-password" aria-label="Mot de passe">

@@ -3,22 +3,22 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const T = {
-  fr: { nom: "Français", ecoute: "J’écoute", entend: "Je vous entends…", traduit: "Je traduis…", pause: "En pause", calibrage: "Silence un instant…", dit: "Vous avez dit : ",
+  fr: { nom: "Français", ecoute: "J’écoute", entend: "Je vous entends…", attends: "Attendez, l’autre parle…", traduit: "Je traduis…", pause: "En pause", calibrage: "Silence un instant…", dit: "Vous avez dit : ",
     reco: "La reconnaissance vocale a échoué. Répétez.", traduction: "La traduction a échoué. Répétez.", reseau: "Pas de connexion. Répétez.", trop: "Trop de phrases d’un coup. Attendez un peu.",
     vide: "Je n’ai rien compris. Répétez.", micro: "Micro indisponible : touchez l’écran.",
-    pauseB: "Pause", reprendre: "Reprendre", corriger: "⇄ Mauvaise langue", commencer: "Commencer", poser: "Posez le téléphone entre vous deux." },
-  zh: { nom: "中文", ecoute: "我在听", entend: "正在听您说…", traduit: "正在翻译…", pause: "已暂停", calibrage: "请安静一下…", dit: "您说的是：",
+    pauseB: "Pause", reprendre: "Reprendre", corriger: "⇄ Mauvaise langue", commencer: "Commencer", fin: "Fin", resumer: "Résumé", partager: "Partager", copie: "Copié", effacer: "Effacer", sur: "Effacer pour de bon ?", note: "Gardée sur ce téléphone seulement, jusqu’à « Effacer ».", rien: "Rien n’a encore été dit.", cours: "J’écris le résumé…", poser: "Posez le téléphone entre vous deux." },
+  zh: { nom: "中文", ecoute: "我在听", entend: "正在听您说…", attends: "请稍等，对方在说话…", traduit: "正在翻译…", pause: "已暂停", calibrage: "请安静一下…", dit: "您说的是：",
     reco: "语音识别失败，请再说一遍。", traduction: "翻译失败，请再说一遍。", reseau: "网络连接失败，请再说一遍。", trop: "说得太快了，请稍等。",
     vide: "没有听清，请再说一遍。", micro: "麦克风不可用：请点屏幕。",
-    pauseB: "暂停", reprendre: "继续", corriger: "语言错了", commencer: "开始", poser: "把手机放在两人中间。" },
-  en: { nom: "English", ecoute: "Listening", entend: "I can hear you…", traduit: "Translating…", pause: "Paused", calibrage: "Quiet for a moment…", dit: "You said: ",
+    pauseB: "暂停", reprendre: "继续", corriger: "语言错了", commencer: "开始", fin: "结束", resumer: "总结", partager: "分享", copie: "已复制", effacer: "删除", sur: "确定删除？", note: "对话只保存在这部手机上。", rien: "还没有内容。", cours: "正在总结…", poser: "把手机放在两人中间。" },
+  en: { nom: "English", ecoute: "Listening", entend: "I can hear you…", attends: "Wait, the other person is speaking…", traduit: "Translating…", pause: "Paused", calibrage: "Quiet for a moment…", dit: "You said: ",
     reco: "Speech recognition failed. Please repeat.", traduction: "Translation failed. Please repeat.", reseau: "No connection. Please repeat.", trop: "Too many sentences at once. Wait a moment.",
     vide: "I did not catch that. Please repeat.", micro: "Microphone unavailable: tap the screen.",
-    pauseB: "Pause", reprendre: "Resume", corriger: "⇄ Wrong language", commencer: "Start", poser: "Put the phone between you." },
-  es: { nom: "Español", ecoute: "Escucho", entend: "Le oigo…", traduit: "Traduciendo…", pause: "En pausa", calibrage: "Silencio un momento…", dit: "Usted ha dicho: ",
+    pauseB: "Pause", reprendre: "Resume", corriger: "⇄ Wrong language", commencer: "Start", fin: "End", resumer: "Summary", partager: "Share", copie: "Copied", effacer: "Delete", sur: "Delete for good?", note: "Kept on this phone only, until you delete it.", rien: "Nothing has been said yet.", cours: "Writing the summary…", poser: "Put the phone between you." },
+  es: { nom: "Español", ecoute: "Escucho", entend: "Le oigo…", attends: "Espere, habla la otra persona…", traduit: "Traduciendo…", pause: "En pausa", calibrage: "Silencio un momento…", dit: "Usted ha dicho: ",
     reco: "Ha fallado el reconocimiento de voz. Repita.", traduction: "Ha fallado la traducción. Repita.", reseau: "Sin conexión. Repita.", trop: "Demasiadas frases a la vez. Espere un poco.",
     vide: "No he entendido nada. Repita.", micro: "Micrófono no disponible: toque la pantalla.",
-    pauseB: "Pausa", reprendre: "Continuar", corriger: "⇄ Idioma erróneo", commencer: "Empezar", poser: "Ponga el teléfono entre los dos." },
+    pauseB: "Pausa", reprendre: "Continuar", corriger: "⇄ Idioma erróneo", commencer: "Empezar", fin: "Fin", resumer: "Resumen", partager: "Compartir", copie: "Copiado", effacer: "Borrar", sur: "¿Borrar del todo?", note: "Guardada solo en este teléfono, hasta que la borre.", rien: "Todavía no se ha dicho nada.", cours: "Escribiendo el resumen…", poser: "Ponga el teléfono entre los dos." },
 };
 // Les deux langues, retenues sur ce téléphone : « bas » = la mienne, « haut » = celle d'en face.
 const COTES = ["bas", "haut"];
@@ -104,7 +104,10 @@ function ecouterMots(t) {
     d.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.type === "UtteranceEnd") { if (tour === t && t.mots) finir(); return; }
-      const x = m.channel?.alternatives?.[0]?.transcript;
+      const a = m.channel?.alternatives?.[0], x = a?.transcript;
+      // Dès qu'on sait qui parle, l'autre moitié affiche « Attendez ».
+      const l = a?.languages?.[0];
+      if (x && coteDe(l) && t.parle !== l) { t.parle = l; dessiner(); }
       if (x && x !== t.mots) { t.mots = x; t.dernierMot = performance.now(); }
     };
   }).catch(() => { /* sans les mots, le silence suffit à finir la phrase */ });
@@ -157,6 +160,10 @@ function traiter(phrase) {
 function afficher(j, phrase) {
   const moi = $(`m-${coteDe(j.langue)}`), autre = $(`m-${coteDe(j.cible)}`);
   derniere = { audio: phrase.audio, langue: j.langue };
+  // La conversation est gardée ; une phrase relue (« Mauvaise langue ») remplace la précédente.
+  if (phrase.remplace) fil.pop();
+  fil.push({ de: j.langue, texte: j.texte, vers: j.cible, traduction: j.traduction || "" });
+  garder();
   contexte[j.langue] = j.texte.slice(-150);
   moi.querySelector(".petit").textContent = T[j.langue].dit + j.texte;
   moi.querySelector(".grand").textContent = "";
@@ -187,7 +194,7 @@ function etiquettes() {
     COTES.forEach((c, i) => { e[i].textContent = T[langues[c]][cle]; e[i].lang = langues[c]; });
     e[1].hidden = e[0].textContent === e[1].textContent; // « Pause » ne s’écrit pas deux fois
   };
-  deux("pause", enPause ? "reprendre" : "pauseB", "span"); deux("corriger", "corriger", "span");
+  deux("pause", enPause ? "reprendre" : "pauseB", "span"); deux("corriger", "corriger", "span"); deux("fin", "fin", "span");
   deux("demarrer", "commencer", "strong"); deux("demarrer", "poser", "small");
 }
 // Choix des langues : avant ou pendant la conversation. Choisir la langue d'en face les échange.
@@ -210,7 +217,7 @@ function appliquerLangues() {
   etiquettes(); dessiner();
 }
 // La langue a été mal reconnue : la même phrase est relue en forçant l'autre langue.
-$("corriger").onclick = () => { if (!derniere) return; const d = derniere; derniere = null; traiter({ audio: d.audio, langue: d.langue === langues.bas ? langues.haut : langues.bas }); };
+$("corriger").onclick = () => { if (!derniere) return; const d = derniere; derniere = null; traiter({ audio: d.audio, langue: d.langue === langues.bas ? langues.haut : langues.bas, remplace: true }); };
 function alerter(cle, duree = 5000) { message = cle; messageJusqua = Date.now() + duree; dessiner(); }
 function dessiner() {
   if (enMarche && (ctx.state !== "running" || flux.getAudioTracks()[0]?.readyState !== "live")) { message = "micro"; messageJusqua = Date.now() + 1000; }
@@ -218,10 +225,65 @@ function dessiner() {
   const cle = erreur || (enPause ? "pause" : tour ? "entend" : enCours ? "traduit" : enMarche && bruit ? "ecoute" : "calibrage");
   for (const c of COTES) {
     const m = $(`m-${c}`);
-    m.className = `moitie ${c} ${erreur ? "erreur" : cle}`; m.dataset.etat = cle;
-    m.querySelector(".etat").textContent = T[langues[c]][cle];
+    const ici = cle === "entend" && tour.parle && tour.parle !== langues[c] ? "attends" : cle;
+    m.className = `moitie ${c} ${erreur ? "erreur" : ici}`; m.dataset.etat = ici;
+    m.querySelector(".etat").textContent = T[langues[c]][ici];
   }
   $("corriger").disabled = !derniere || enCours > 0;
 }
+
+// ---------- Conversation gardée, et la fin « comme une réunion » ----------
+let fil = [];
+try { fil = JSON.parse(localStorage.getItem("seul-fil")) || []; } catch { /* vide */ }
+function garder() { fil = fil.slice(-300); try { localStorage.setItem("seul-fil", JSON.stringify(fil)); } catch { /* téléphone plein */ } }
+// Côte à côte : le haut n’est plus retourné. Retenu sur le téléphone.
+const sens = (cote) => { document.body.classList.toggle("cote-a-cote", cote); ajuster($("m-haut")); };
+$("retourner").onclick = () => { const c = !document.body.classList.contains("cote-a-cote"); localStorage.setItem("seul-sens", c ? "1" : ""); sens(c); };
+const enTexte = () => ($("resume").hidden ? "" : `${$("resume").textContent}\n\n---\n\n`) + fil.map((x) => `${T[x.de].nom} : ${x.texte}\n${T[x.vers].nom} : ${x.traduction}`).join("\n\n");
+function montrerFil() {
+  const t = T[langues.bas];
+  $("partager").textContent = t.partager; $("effacer").textContent = t.effacer; $("effacer").dataset.sur = "";
+  $("partager").disabled = !fil.length;
+  $("bilan").querySelector(".note").textContent = fil.length ? t.note : t.rien;
+  $("fil").replaceChildren(...fil.map((x) => {
+    const li = document.createElement("li");
+    for (const [l, texte] of [[x.de, x.texte], [x.vers, x.traduction]]) {
+      const p = document.createElement("p"); p.lang = l; const b = document.createElement("b"); b.textContent = `${T[l].nom} : `; p.append(b, texte); li.append(p);
+    }
+    return li;
+  }));
+  // Un bouton de résumé par langue.
+  $("resumer").replaceChildren(...COTES.map((c) => {
+    const l = langues[c], b = document.createElement("button");
+    b.type = "button"; b.textContent = `${T[l].resumer} · ${T[l].nom}`; b.disabled = !fil.length; b.onclick = () => resumer(l);
+    return b;
+  }));
+}
+async function resumer(langue) {
+  const zone = $("resume"); zone.hidden = false; zone.lang = langue; zone.textContent = T[langue].cours;
+  try {
+    const r = await fetch("/api/resume", { method: "POST", signal: AbortSignal.timeout(60000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ langue, fil }) });
+    if (r.status === 401) { $("bilan").hidden = true; $("acces").hidden = false; return; }
+    const j = await r.json();
+    zone.textContent = j.resume || T[langue][j.erreur || "reseau"] || T[langue].reseau;
+  } catch (e) { console.error(e); zone.textContent = T[langue].reseau; }
+}
+$("fin").onclick = () => { if (!enPause) $("pause").onclick(); $("resume").hidden = true; montrerFil(); $("bilan").hidden = false; };
+$("reprendre").onclick = () => { $("bilan").hidden = true; if (enPause) $("pause").onclick(); };
+$("partager").onclick = async () => {
+  try {
+    if (navigator.share) await navigator.share({ text: enTexte() });
+    else { await navigator.clipboard.writeText(enTexte()); $("partager").textContent = T[langues.bas].copie; }
+  } catch (e) { console.error(e); }
+};
+// Deux touchers pour effacer.
+$("effacer").onclick = () => {
+  const b = $("effacer");
+  if (!b.dataset.sur) { b.dataset.sur = "1"; b.textContent = T[langues.bas].sur; return; }
+  fil = []; garder(); contexte = {}; derniere = null; $("resume").hidden = true;
+  document.querySelectorAll(".grand,.petit").forEach((p) => (p.textContent = ""));
+  montrerFil(); dessiner();
+};
 appliquerLangues();
+sens(!!localStorage.getItem("seul-sens"));
 demarrer(); // s'ouvre tout seul si le navigateur le permet ; sinon le grand bouton « Commencer »
