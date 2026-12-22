@@ -6,19 +6,19 @@ const T = {
   fr: { nom: "Français", ecoute: "J’écoute", entend: "Je vous entends…", attends: "Attendez, l’autre parle…", traduit: "Je traduis…", pause: "En pause", calibrage: "Silence un instant…", dit: "Vous avez dit : ",
     reco: "La reconnaissance vocale a échoué. Répétez.", traduction: "La traduction a échoué. Répétez.", reseau: "Pas de connexion. Répétez.", trop: "Trop de phrases d’un coup. Attendez un peu.",
     vide: "Je n’ai rien compris. Répétez.", micro: "Micro indisponible : touchez l’écran.",
-    pauseB: "Pause", reprendre: "Reprendre", corriger: "⇄ Mauvaise langue", commencer: "Commencer", fin: "Fin", resumer: "Résumé", partager: "Partager", copie: "Copié", effacer: "Effacer", sur: "Effacer pour de bon ?", note: "Gardée sur ce téléphone seulement, jusqu’à « Effacer ».", rien: "Rien n’a encore été dit.", cours: "J’écris le résumé…", poser: "Posez le téléphone entre vous deux." },
+    pauseB: "Pause", reprendre: "Reprendre", corriger: "⇄ Mauvaise langue", commencer: "Commencer", fin: "Fin", resumer: "Résumé", partager: "Partager", copie: "Copié", effacer: "Effacer", sur: "Effacer pour de bon ?", note: "Gardée sur ce téléphone seulement, jusqu’à « Effacer ».", rien: "Rien n’a encore été dit.", parle: "Voix activée.", cours: "J’écris le résumé…", poser: "Posez le téléphone entre vous deux." },
   zh: { nom: "中文", ecoute: "我在听", entend: "正在听您说…", attends: "请稍等，对方在说话…", traduit: "正在翻译…", pause: "已暂停", calibrage: "请安静一下…", dit: "您说的是：",
     reco: "语音识别失败，请再说一遍。", traduction: "翻译失败，请再说一遍。", reseau: "网络连接失败，请再说一遍。", trop: "说得太快了，请稍等。",
     vide: "没有听清，请再说一遍。", micro: "麦克风不可用：请点屏幕。",
-    pauseB: "暂停", reprendre: "继续", corriger: "语言错了", commencer: "开始", fin: "结束", resumer: "总结", partager: "分享", copie: "已复制", effacer: "删除", sur: "确定删除？", note: "对话只保存在这部手机上。", rien: "还没有内容。", cours: "正在总结…", poser: "把手机放在两人中间。" },
+    pauseB: "暂停", reprendre: "继续", corriger: "语言错了", commencer: "开始", fin: "结束", resumer: "总结", partager: "分享", copie: "已复制", effacer: "删除", sur: "确定删除？", note: "对话只保存在这部手机上。", rien: "还没有内容。", parle: "语音已开启。", cours: "正在总结…", poser: "把手机放在两人中间。" },
   en: { nom: "English", ecoute: "Listening", entend: "I can hear you…", attends: "Wait, the other person is speaking…", traduit: "Translating…", pause: "Paused", calibrage: "Quiet for a moment…", dit: "You said: ",
     reco: "Speech recognition failed. Please repeat.", traduction: "Translation failed. Please repeat.", reseau: "No connection. Please repeat.", trop: "Too many sentences at once. Wait a moment.",
     vide: "I did not catch that. Please repeat.", micro: "Microphone unavailable: tap the screen.",
-    pauseB: "Pause", reprendre: "Resume", corriger: "⇄ Wrong language", commencer: "Start", fin: "End", resumer: "Summary", partager: "Share", copie: "Copied", effacer: "Delete", sur: "Delete for good?", note: "Kept on this phone only, until you delete it.", rien: "Nothing has been said yet.", cours: "Writing the summary…", poser: "Put the phone between you." },
+    pauseB: "Pause", reprendre: "Resume", corriger: "⇄ Wrong language", commencer: "Start", fin: "End", resumer: "Summary", partager: "Share", copie: "Copied", effacer: "Delete", sur: "Delete for good?", note: "Kept on this phone only, until you delete it.", rien: "Nothing has been said yet.", parle: "Voice on.", cours: "Writing the summary…", poser: "Put the phone between you." },
   es: { nom: "Español", ecoute: "Escucho", entend: "Le oigo…", attends: "Espere, habla la otra persona…", traduit: "Traduciendo…", pause: "En pausa", calibrage: "Silencio un momento…", dit: "Usted ha dicho: ",
     reco: "Ha fallado el reconocimiento de voz. Repita.", traduction: "Ha fallado la traducción. Repita.", reseau: "Sin conexión. Repita.", trop: "Demasiadas frases a la vez. Espere un poco.",
     vide: "No he entendido nada. Repita.", micro: "Micrófono no disponible: toque la pantalla.",
-    pauseB: "Pausa", reprendre: "Continuar", corriger: "⇄ Idioma erróneo", commencer: "Empezar", fin: "Fin", resumer: "Resumen", partager: "Compartir", copie: "Copiado", effacer: "Borrar", sur: "¿Borrar del todo?", note: "Guardada solo en este teléfono, hasta que la borre.", rien: "Todavía no se ha dicho nada.", cours: "Escribiendo el resumen…", poser: "Ponga el teléfono entre los dos." },
+    pauseB: "Pausa", reprendre: "Continuar", corriger: "⇄ Idioma erróneo", commencer: "Empezar", fin: "Fin", resumer: "Resumen", partager: "Compartir", copie: "Copiado", effacer: "Borrar", sur: "¿Borrar del todo?", note: "Guardada solo en este teléfono, hasta que la borre.", rien: "Todavía no se ha dicho nada.", parle: "Voz activada.", cours: "Escribiendo el resumen…", poser: "Ponga el teléfono entre los dos." },
 };
 // Les deux langues, retenues sur ce téléphone : « bas » = la mienne, « haut » = celle d'en face.
 const COTES = ["bas", "haut"];
@@ -78,7 +78,7 @@ function paquet(pcm, rms) {
   }
   const niveau = 20 * Math.log10(Math.max(rms, 1e-6) / bruit);
   $("barre").style.width = `${Math.max(0, Math.min(100, niveau * 2.5))}%`;
-  if (enPause) return;
+  if (enPause || performance.now() < muetJusqua) return; // pendant la voix, le micro ne s’écoute pas lui-même
   if (tour) return suivre(pcm, niveau);
   anneau.push(pcm); if (anneau.length > 12) anneau.shift(); // 0,7 s gardées : le début du premier mot n'est pas perdu
   if (rms < bruit) bruit = Math.max(PLANCHER, bruit * 0.9 + rms * 0.1);
@@ -170,8 +170,27 @@ function afficher(j, phrase) {
   autre.querySelector(".petit").textContent = "";
   autre.querySelector(".grand").textContent = j.traduction || "";
   ajuster(autre);
-  if (j.traduction) message = "";
+  if (j.traduction) { message = ""; dire(j.traduction, j.cible); }
 }
+// Voix du téléphone, coupée par défaut : un bouton l’allume.
+let voix = !!localStorage.getItem("seul-voix"), muetJusqua = 0;
+const CODE_VOIX = { fr: "fr-FR", zh: "zh-CN", en: "en-US", es: "es-ES" };
+function dire(texte, langue) {
+  if (!voix || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(texte); u.lang = CODE_VOIX[langue];
+  // Durée maximale prévue, au cas où le téléphone n’annonce jamais la fin.
+  muetJusqua = performance.now() + 3000 + texte.length * 220;
+  u.onend = u.onerror = () => { muetJusqua = performance.now() + 500; anneau = []; voisees = 0; };
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function boutonVoix() { $("voix").textContent = voix ? "🔊" : "🔇"; $("voix").setAttribute("aria-pressed", voix); $("voix").classList.toggle("actif", voix); }
+$("voix").onclick = () => {
+  voix = !voix; localStorage.setItem("seul-voix", voix ? "1" : ""); boutonVoix();
+  // Le premier mot part pendant le toucher : l’iPhone et l’iPad l’exigent.
+  if (voix) { const d = derniere && fil.at(-1); dire(d ? d.traduction : T[langues.bas].parle, d ? d.vers : langues.bas); }
+  else { window.speechSynthesis?.cancel(); muetJusqua = 0; }
+};
+boutonVoix();
 // Le plus gros possible : on réduit jusqu'à ce que tout tienne.
 function ajuster(moitie) {
   const zone = moitie.querySelector(".zone"), p = moitie.querySelector(".grand");
