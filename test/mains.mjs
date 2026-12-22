@@ -153,7 +153,53 @@ await Promise.all([voix(a, 0), voix(b, 0)]);
 verifier("reconnexion toute seule", await libres(12000));
 verifier("toujours deux membres", (await salonInfo()).membres === 2);
 
-// 10. Page fermée pendant la parole.
+// 10. Appareils visibles à l'écran.
+verifier("nombre d'appareils affiché", /2 sur 2/.test(await a.textContent("#mains-appareils")) && /2\/2/.test(await b.textContent("#mains-appareils")), (await a.textContent("#mains-appareils")) + " | " + (await b.textContent("#mains-appareils")));
+
+// 11. Le micro garde du bruit après la phrase (iPad) : la fin se fait sur les mots reconnus.
+await a.waitForTimeout(500);
+let n1 = await nb(b);
+await Promise.all([voix(a, 0.15), voix(b, 0.02)]);
+await attendre(a, "moi"); await a.waitForTimeout(800);
+await voix(a, 0.05); // bruit fort qui reste
+await b.waitForFunction((n) => document.querySelectorAll("#fil li .trad:not(:empty)").length > n, n1, { timeout: 8000 }).catch(() => {});
+verifier("bruit persistant : la phrase part quand même", (await nb(b)) > n1);
+await Promise.all([voix(a, 0), voix(b, 0)]); await libres(8000);
+
+// 12. Repli : toucher le cadre donne la parole, sans retoucher pour finir.
+n1 = await nb(a);
+await a.waitForTimeout(3000); await libres(8000);
+const avantToucher = [await etat(a), await etat(b)];
+await b.click("#mains-etat");
+verifier("au repos avant le toucher", avantToucher.join() === "libre,libre", avantToucher.join());
+verifier("toucher : la parole est donnée", await attendre(b, "moi") && await attendre(a, "autre"));
+await voix(b, 0.02); await b.waitForTimeout(1200); await voix(b, 0);
+await a.waitForFunction((n) => document.querySelectorAll("#fil li .trad:not(:empty)").length > n, n1, { timeout: 8000 }).catch(() => {});
+verifier("toucher : fin automatique et traduction", (await nb(a)) > n1);
+await libres(8000);
+await a.click("#mains-etat"); await attendre(a, "moi");
+await b.click("#mains-etat");
+verifier("toucher chez l'autre : il reprend la main", await attendre(b, "moi") && await attendre(a, "autre"));
+verifier("toucher sans rien dire : réouverture", await libres(15000));
+
+// 13. Le micro s'arrête en pleine phrase (iPad qui endort le son) : le texte reconnu part quand même.
+n1 = await nb(a);
+await Promise.all([voix(b, 0.15), voix(a, 0.02)]);
+await attendre(b, "moi"); await b.waitForTimeout(900);
+await b.evaluate(() => window.ctxMains.suspend());
+await a.waitForFunction((n) => document.querySelectorAll("#fil li .trad:not(:empty)").length > n, n1, { timeout: 10000 }).catch(() => {});
+verifier("micro arrêté : la phrase part", (await nb(a)) > n1);
+await Promise.all([voix(a, 0), voix(b, 0)]);
+verifier("micro arrêté : message à l'écran", await attendre(b, "toucher", 6000), await b.textContent("#mains-evenement"));
+await b.screenshot({ path: "controle/mains-b-muet-820.png" });
+await b.click("#mains-etat");
+verifier("un toucher relance le micro", await libres(10000));
+await parler(b, 0.15, a, 0.03);
+verifier("après relance, la voix est de nouveau prise", await attendre(a, "lecture", 8000) || (await nb(a)) > n1 + 1);
+await libres();
+await a.screenshot({ path: "controle/mains-a-infos-390.png", fullPage: true });
+
+// 14. Page fermée pendant la parole.
 await Promise.all([voix(a, 0.03), voix(b, 0.15)]);
 await attendre(b, "moi");
 await b.close();

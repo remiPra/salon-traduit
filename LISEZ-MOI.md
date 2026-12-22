@@ -43,10 +43,17 @@ Accueil : « Même pièce, mains libres ». Micros toujours ouverts, rien à tou
 - Fin de phrase au silence (0,9 s), puis traduction et voix chez l'autre ; les deux micros restent fermés pendant la lecture.
 - « Sans son » (choix par appareil) : texte en très gros, aucune synthèse vocale, micros rouverts aussitôt.
 - Chaque état a une date limite côté serveur (parole, silence radio, traduction, lecture) ; reconnexion automatique après une coupure.
-- Réglages : seuil de parole (12 dB), silence de fin, favoriser ce micro, remesurer le bruit, traitement d'appel du micro.
+- Réglages : seuil de parole (10 dB), silence de fin, favoriser ce micro, remesurer le bruit, traitement d'appel du micro.
 - Gain automatique et réduction de bruit coupés (sinon les niveaux ne se comparent pas).
 - Fichiers : public/mains.js, public/capture.js (son en PCM 16 kHz), public/son.js (bip d'essai et bouton « activer le son »), section « Mains libres » de server.mjs.
 
 Tests : `MAINS_DELAI_TRAD=3000 MAINS_DELAI_SILENCE=2500 MAINS_MARGE_LECTURE=2000 PORT=8769 node server.mjs --simulation` puis `node test/mains.mjs`.
+
+Après les essais réels (téléphone Android avec oreillettes + iPad) :
+- Fin de phrase jugée sur le son ET sur les mots reconnus (un micro qui garde du bruit ne bloque plus) ; un tour fermé par un délai envoie quand même le texte reconnu.
+- Repli : toucher le grand cadre donne la parole (même si l'autre l'a), la fin reste automatique.
+- À l'écran : appareils connectés, niveau du micro avec le seuil (10 dB par défaut), dernier événement ou erreur.
+- Micro muet (son endormi sur iPad) : message, et un toucher relance tout le montage.
+- Trace du serveur (sortie standard) : codes et chiffres seulement, jamais le contenu des phrases. Pas de MediaRecorder dans ce mode (son en PCM).
 
 Corrigé au passage, pour tous les modes : la traduction DeepSeek revenait parfois vide (la « réflexion » du modèle mangeait les 400 jetons), donc ni texte ni voix chez l'autre. Réflexion coupée.

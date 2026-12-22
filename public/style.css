@@ -191,8 +191,15 @@ body.mains .colonne-fil{position:static;max-height:none}
 .mains-options button{border:2px solid var(--ligne);border-radius:16px;background:#fff;font-weight:700;font-size:16px;min-height:56px;cursor:pointer}
 #son-bloque{position:fixed;left:16px;right:16px;bottom:16px;z-index:50}
 #son-bloque[hidden]{display:none}
-.mains-vu{width:60%;height:8px;border-radius:8px;background:#ffffff33;overflow:hidden}
-.mains-vu span{display:block;height:100%;width:0;background:#fff;transition:width .06s linear}
+.mains-vu{position:relative;width:80%;height:14px;border-radius:8px;background:#ffffff33;overflow:hidden}
+.mains-vu i{position:absolute;top:0;bottom:0;width:3px;background:#fff;opacity:.95;box-shadow:0 0 0 1px #0006}
+#mains-niveau-nom,#mains-appui{font-size:14px;font-weight:600}
+.mains-etat{cursor:pointer;user-select:none;-webkit-user-select:none}
+.mains-infos{background:#fff;border-radius:16px;padding:12px 16px;font-weight:700;display:flex;flex-direction:column;gap:4px}
+.mains-infos p{margin:0;overflow-wrap:anywhere}
+#mains-appareils.ok{color:#15803d}
+#mains-appareils.ko{color:#c62a3f}
+.mains-vu span{display:block;height:100%;width:0;background:#ffffffb0;transition:width .06s linear}
 .mains-reglages{background:#fff;border-radius:16px;padding:12px 16px;font-weight:700}
 .mains-reglages label:not(.case){display:flex;flex-direction:column;gap:4px;margin-top:14px;font-size:15px}
 .mains-reglages .case{margin-top:14px;font-size:15px}

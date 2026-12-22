@@ -191,12 +191,14 @@ const DELAI_PHRASE = essai("MAINS_DELAI_PHRASE", 6000);     // fin annoncée, te
 const DELAI_TRAD = essai("MAINS_DELAI_TRAD", 15000);
 const MARGE_LECTURE = essai("MAINS_MARGE_LECTURE", 5000);
 
+// Trace pour comprendre un essai : des codes et des chiffres, jamais le contenu des phrases.
+const trace = (salon, ...m) => console.log(new Date().toISOString().slice(11, 19), salon.code, ...m);
 const etatMains = (salon) => (salon.mains ||= { etat: "libre", qui: null, tour: 0, limite: 0, vu: 0, fenetre: null, niveaux: new Map(), scores: null, pris: 0 });
 function diffuserMains(salon, alerte) {
   const x = etatMains(salon);
   for (const [k, m] of salon.membres) {
     const autre = x.scores && Object.entries(x.scores).find(([id]) => id !== k)?.[1];
-    envoyer(m.ws, { type: "mains-etat", tour: x.tour, moi: x.qui === k, alerte,
+    envoyer(m.ws, { type: "mains-etat", tour: x.tour, moi: x.qui === k, alerte, n: salon.membres.size, force: x.force,
       etat: x.etat === "pause" ? "pause" : salon.membres.size < 2 ? "attente" : x.etat,
       scores: x.scores && x.scores[k] !== undefined ? { moi: x.scores[k], autre: autre ?? "?" } : undefined });
   }
@@ -210,6 +212,9 @@ function passer(salon, etat, delai = 0, alerte) {
 }
 function niveauMains(salon, id, m) {
   const x = etatMains(salon), now = Date.now();
+  const o = salon.membres.get(id); // résumé des micros toutes les 5 s
+  o.tr ||= { n: 0, voix: 0, max: -99, t: now }; o.tr.n++; if (m.voix) o.tr.voix++; o.tr.max = Math.max(o.tr.max, Math.round(Number(m.db) || 0));
+  if (now - o.tr.t > 5000) { trace(salon, o.langue, "micro paquets", o.tr.n, "voix", o.tr.voix, "max", o.tr.max, "dB | membres", salon.membres.size, x.etat); o.tr = null; }
   if (x.etat === "parole" && x.qui === id) { x.vu = now; return; }
   if (x.etat !== "libre" || salon.membres.size < 2) return;
   const h = (x.niveaux.get(id) || []).filter((n) => now - n.t < 1000);
@@ -231,12 +236,18 @@ function choisir(salon, debut) {
     if (h.filter((n) => n.voix).length >= 2 && (!gagnant || scores[id] > scores[gagnant])) gagnant = id;
   }
   if (!gagnant) return;
-  x.qui = gagnant; x.tour++; x.scores = scores; x.vu = Date.now();
+  trace(salon, "main à", salon.membres.get(gagnant)?.langue, "| niveaux", Object.entries(scores).map(([k, v]) => `${salon.membres.get(k)?.langue}=${v}`).join(" "));
+  donner(salon, gagnant, scores);
+}
+function donner(salon, id, scores, force = false) {
+  const x = etatMains(salon);
+  x.qui = x.dernier = id; x.tour++; x.scores = scores; x.force = force; x.vu = Date.now();
   passer(salon, "parole", DELAI_PAROLE);
 }
 async function phraseMains(salon, id, moi, texte) {
   const x = etatMains(salon), tour = x.tour, autre = autres(salon, id)[0];
-  if (!texte || !autre) return passer(salon, "libre");
+  trace(salon, "phrase", moi.langue, "->", autre?.langue, "|", texte.length, "caractères | sans son", !!autre?.sansSon);
+  if (!texte || !autre) return passer(salon, x.etat === "pause" ? "pause" : "libre");
   passer(salon, "traduction", DELAI_TRAD);
   const courant = () => x.tour === tour && x.etat === "traduction";
   const t0 = Date.now(), id_ = crypto.randomUUID(), contexte = (moi.passe || []).join(" ");
@@ -261,24 +272,37 @@ async function phraseMains(salon, id, moi, texte) {
     const debit = son.mime === "audio/wav" ? 256000 : autre.reseauFaible ? 32000 : 64000;
     const duree = Math.round(Buffer.byteLength(son.audio, "base64") * 8 / debit * 1000);
     passer(salon, "lecture", duree + MARGE_LECTURE);
+    trace(salon, "voix envoyée vers", autre.langue, duree, "ms");
     envoyer(autre.ws, { type: "mains-son", tour, duree, ...son });
   } catch (e) {
-    console.error("mains libres :", e.message);
+    trace(salon, "échec", etape, e.message);
     if (courant()) passer(salon, "libre", 0, etape);
   }
 }
 function messageMains(salon, id, moi, m) {
   const x = etatMains(salon);
   if (m.type === "mains-niveau") return niveauMains(salon, id, m);
+  if (m.type === "mains-journal") {
+    moi.lignes = (moi.lignes || 0) + 1;
+    if (moi.lignes <= 500) trace(salon, moi.langue, String(m.e).replace(/[^a-z-]/g, "").slice(0, 20), String(m.d || "").replace(/[\r\n]/g, " ").slice(0, 100));
+    return;
+  }
+  if (m.type === "mains-prendre") {
+    if (salon.membres.size < 2 || !(x.etat === "libre" || x.etat === "lecture" || (x.etat === "parole" && x.qui !== id))) return;
+    trace(salon, "main prise au toucher par", moi.langue, "| avant", x.etat);
+    return donner(salon, id, null, true);
+  }
   if (m.type === "mains-pause") return passer(salon, m.pause ? "pause" : "libre");
   if (m.type === "mains-son-choix") { moi.sansSon = !m.son; return; }
   if (SIMU && m.type === "mains-simu") { salon.panne = m.panne; return; }
   if (Number(m.tour) !== x.tour) return; // message d'un tour déjà fermé
   if (m.type === "mains-lu") { if (x.etat === "lecture" && x.qui !== id) passer(salon, "libre"); return; }
-  if (x.qui !== id) return;
+  // Phrase arrivée après un délai dépassé : on la traduit quand même.
+  const tardive = m.type === "mains-phrase" && x.etat === "libre" && x.dernier === id;
+  if (x.qui !== id && !tardive) return;
   if (m.type === "mains-fin" && x.etat === "parole") return passer(salon, "traduction", DELAI_PHRASE);
   if (m.type === "mains-abandon" && x.etat === "parole") return passer(salon, "libre");
-  if (m.type === "mains-phrase" && (x.etat === "parole" || x.etat === "traduction") && x.pris !== x.tour) {
+  if (m.type === "mains-phrase" && (x.etat === "parole" || x.etat === "traduction" || tardive) && x.pris !== x.tour) {
     x.pris = x.tour;
     return phraseMains(salon, id, moi, String(m.texte || "").trim().slice(0, 1000));
   }
@@ -322,7 +346,8 @@ const serveur = http.createServer(async (req, res) => {
     // « Même pièce » : toujours chacun son tour (sinon chaque micro entend aussi l'autre personne et les deux appareils parlent en même temps).
     const memePiece = u.searchParams.get("piece") === "1";
     const mode = memePiece ? (u.searchParams.get("mains") === "1" ? "mains" : "main") : ["openai", "main"].includes(u.searchParams.get("mode")) ? u.searchParams.get("mode") : "chaine";
-    salons.set(c, { hote, mode, memePiece, membres: new Map(), cree: Date.now() });
+    console.log(new Date().toISOString().slice(11, 19), c, "salon créé, mode", mode);
+    salons.set(c, { code: c, hote, mode, memePiece, membres: new Map(), cree: Date.now() });
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ code: c, hote }));
   }
@@ -450,6 +475,7 @@ wss.on("connection", (ws) => {
       if (salon.membres.size >= 2) { salon = null; return envoyer(ws, { type: "erreur", texte: "Le salon est complet (deux personnes).", fatal: true }); }
       const langue = LANGUES[m.langue] ? m.langue : "fr";
       moi = { ws, cid, nom: String(m.nom || "Invité").slice(0, 30), langue, hote: m.hote === salon.hote };
+      console.log(new Date().toISOString().slice(11, 19), salon.code, "entrée", langue, "| mode", salon.mode, "| déjà là", salon.membres.size);
       salon.membres.set(id, moi);
       envoyer(ws, { type: "bienvenue", mode: salon.mode, memePiece: !!salon.memePiece, ice: ICE, hote: moi.hote, initiateur: salon.membres.size === 2 });
       etat(salon);
@@ -562,6 +588,7 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     if (moi?.remplace) return;
     if (salon?.mode === "mains") {
+      if (moi) trace(salon, moi.langue, "parti");
       // Départ : le tour en cours est abandonné, celui qui reste retrouve un état propre.
       if (salon.membres.delete(id)) { passer(salon, etatMains(salon).etat === "pause" ? "pause" : "libre"); etat(salon); }
       return;
