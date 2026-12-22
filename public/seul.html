@@ -8,25 +8,25 @@
 <title>Un seul téléphone</title>
 </head>
 <body>
-<section class="moitie haut" id="m-zh" lang="zh">
-  <p class="etat" role="status"></p>
+<section class="moitie haut" id="m-haut">
+  <div class="tete"><select aria-label="Langue"></select><p class="etat" role="status"></p></div>
   <div class="zone"><p class="grand"></p></div>
   <p class="petit"></p>
 </section>
 <nav class="milieu">
   <a href="/" aria-label="Retour à l’accueil">✕</a>
-  <button id="pause" type="button"><span>Pause</span><span lang="zh">暂停</span></button>
-  <button id="corriger" type="button" disabled><span>⇄ Mauvaise langue</span><span lang="zh">语言错了</span></button>
+  <button id="pause" type="button"><span></span><span></span></button>
+  <button id="corriger" type="button" disabled><span></span><span></span></button>
   <div class="vu" aria-hidden="true"><span id="barre"></span></div>
 </nav>
-<section class="moitie bas" id="m-fr" lang="fr">
-  <p class="etat" role="status"></p>
+<section class="moitie bas" id="m-bas">
+  <div class="tete"><select aria-label="Langue"></select><p class="etat" role="status"></p></div>
   <div class="zone"><p class="grand"></p></div>
   <p class="petit"></p>
 </section>
-<button id="demarrer" type="button" hidden><strong>Commencer</strong><strong lang="zh">开始</strong><small>Posez le téléphone entre vous deux.</small><small lang="zh">把手机放在两人中间。</small></button>
+<button id="demarrer" type="button" hidden><strong></strong><strong></strong><small></small><small></small></button>
 <form id="acces" hidden>
-  <p>Mot de passe / <span lang="zh">密码</span></p>
+  <p>Mot de passe / Password / <span lang="zh">密码</span></p>
   <input name="mdp" type="password" autocomplete="current-password" aria-label="Mot de passe">
   <p id="faux" hidden>Mot de passe incorrect.</p>
   <button>Entrer</button>

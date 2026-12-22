@@ -60,9 +60,9 @@ Corrigé au passage, pour tous les modes : la traduction DeepSeek revenait parfo
 
 ## Un seul téléphone (public/seul.html, 22/12/2026)
 
-Lien depuis l'accueil. Le téléphone posé entre deux personnes : français en bas, chinois retourné en haut. Micro toujours ouvert, texte seulement, ni salon ni QR code.
+Lien depuis l'accueil. Le téléphone posé entre deux personnes : deux langues au choix (français, chinois, anglais, espagnol ; français et chinois par défaut), la sienne en bas, celle d'en face retournée en haut, retenues sur le téléphone. Micro toujours ouvert, texte seulement, ni salon ni QR code.
 - Début à la voix, fin au silence et aux mots (écoute en direct Deepgram « multi »).
-- Langue : POST /api/seul fait trois écoutes Deepgram en différé (multi, fr, zh-CN). Deepgram ne détecte pas bien « français ou chinois » en une seule. Aucune clé nouvelle.
+- Langue : POST /api/seul?paire=fr,en fait trois écoutes Deepgram en différé (multi et une par langue). Chinois si « multi » rend des caractères chinois ; sinon la langue annoncée par « multi » ; sinon l'écoute la plus sûre. Aucune clé nouvelle. « Non » et « No » seuls restent ambigus.
 - Essais sur voix de synthèse : 26 sur 28 avant l'écoute chinoise ; « 什么？» reste raté. Bouton « Mauvaise langue » : relit la même phrase dans l'autre langue.
 - Protection : mot de passe du salon (SALON_HASH), 40 phrases par minute et par adresse, 120 au total, 34 s de son au plus.
 - Tests : `PORT=8769 node server.mjs --simulation` puis `node test/seul.mjs` ; avec `SALON_HASH` = sha256 de « essai » : `node test/seul.mjs mdp`.

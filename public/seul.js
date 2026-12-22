@@ -1,19 +1,34 @@
-// Un seul téléphone posé entre deux personnes : un micro toujours ouvert, la langue (français ou chinois) est reconnue
-// toute seule, la traduction s'écrit en très gros dans la moitié de l'autre. Aucun son.
+// Un seul téléphone posé entre deux personnes : un micro toujours ouvert, on reconnaît seul laquelle des deux langues
+// choisies est parlée, la traduction s'écrit en très gros dans la moitié de l'autre. Aucun son.
 "use strict";
 const $ = (id) => document.getElementById(id);
 const T = {
-  fr: { ecoute: "J’écoute", entend: "Je vous entends…", traduit: "Je traduis…", pause: "En pause", calibrage: "Silence un instant…", dit: "Vous avez dit : ",
+  fr: { nom: "Français", ecoute: "J’écoute", entend: "Je vous entends…", traduit: "Je traduis…", pause: "En pause", calibrage: "Silence un instant…", dit: "Vous avez dit : ",
     reco: "La reconnaissance vocale a échoué. Répétez.", traduction: "La traduction a échoué. Répétez.", reseau: "Pas de connexion. Répétez.", trop: "Trop de phrases d’un coup. Attendez un peu.",
-    vide: "Je n’ai rien compris. Répétez.", micro: "Micro indisponible : touchez l’écran." },
-  zh: { ecoute: "我在听", entend: "正在听您说…", traduit: "正在翻译…", pause: "已暂停", calibrage: "请安静一下…", dit: "您说的是：",
+    vide: "Je n’ai rien compris. Répétez.", micro: "Micro indisponible : touchez l’écran.",
+    pauseB: "Pause", reprendre: "Reprendre", corriger: "⇄ Mauvaise langue", commencer: "Commencer", poser: "Posez le téléphone entre vous deux." },
+  zh: { nom: "中文", ecoute: "我在听", entend: "正在听您说…", traduit: "正在翻译…", pause: "已暂停", calibrage: "请安静一下…", dit: "您说的是：",
     reco: "语音识别失败，请再说一遍。", traduction: "翻译失败，请再说一遍。", reseau: "网络连接失败，请再说一遍。", trop: "说得太快了，请稍等。",
-    vide: "没有听清，请再说一遍。", micro: "麦克风不可用：请点屏幕。" },
+    vide: "没有听清，请再说一遍。", micro: "麦克风不可用：请点屏幕。",
+    pauseB: "暂停", reprendre: "继续", corriger: "语言错了", commencer: "开始", poser: "把手机放在两人中间。" },
+  en: { nom: "English", ecoute: "Listening", entend: "I can hear you…", traduit: "Translating…", pause: "Paused", calibrage: "Quiet for a moment…", dit: "You said: ",
+    reco: "Speech recognition failed. Please repeat.", traduction: "Translation failed. Please repeat.", reseau: "No connection. Please repeat.", trop: "Too many sentences at once. Wait a moment.",
+    vide: "I did not catch that. Please repeat.", micro: "Microphone unavailable: tap the screen.",
+    pauseB: "Pause", reprendre: "Resume", corriger: "⇄ Wrong language", commencer: "Start", poser: "Put the phone between you." },
+  es: { nom: "Español", ecoute: "Escucho", entend: "Le oigo…", traduit: "Traduciendo…", pause: "En pausa", calibrage: "Silencio un momento…", dit: "Usted ha dicho: ",
+    reco: "Ha fallado el reconocimiento de voz. Repita.", traduction: "Ha fallado la traducción. Repita.", reseau: "Sin conexión. Repita.", trop: "Demasiadas frases a la vez. Espere un poco.",
+    vide: "No he entendido nada. Repita.", micro: "Micrófono no disponible: toque la pantalla.",
+    pauseB: "Pausa", reprendre: "Continuar", corriger: "⇄ Idioma erróneo", commencer: "Empezar", poser: "Ponga el teléfono entre los dos." },
 };
+// Les deux langues, retenues sur ce téléphone : « bas » = la mienne, « haut » = celle d'en face.
+const COTES = ["bas", "haut"];
+let langues = { bas: "fr", haut: "zh" };
+try { const l = JSON.parse(localStorage.getItem("seul-langues")); if (T[l?.bas] && T[l?.haut] && l.bas !== l.haut) langues = { bas: l.bas, haut: l.haut }; } catch { /* par défaut */ }
+const coteDe = (l) => COTES.find((c) => langues[c] === l);
 const SEUIL = 10, SILENCE = 900, BRUIT_MAX = 0.02, PLANCHER = 0.0008;
 let ctx = null, flux = null, noeud = null, bruit = 0, mesure = [], anneau = [], voisees = 0;
 let tour = null, enPause = false, enMarche = false, dernierPaquet = 0, message = "", messageJusqua = 0;
-let enCours = 0, file = Promise.resolve(), derniere = null, contexte = { fr: "", zh: "" };
+let enCours = 0, file = Promise.resolve(), derniere = null, contexte = {};
 
 // ---------- Démarrage ----------
 async function demarrer() {
@@ -83,7 +98,7 @@ function ecouterMots(t) {
     if (tour !== t || !j.jeton) return;
     const q = new URLSearchParams({ model: "nova-3", language: "multi", encoding: "linear16", sample_rate: "16000", channels: "1",
       interim_results: "true", endpointing: "300", utterance_end_ms: "1200", mip_opt_out: "true" });
-    q.append("language_hint", "fr"); q.append("language_hint", "zh");
+    q.append("language_hint", langues.bas); q.append("language_hint", langues.haut);
     const d = (t.dg = new WebSocket(`${j.ws}://${j.hote}?${q}`, ["bearer", j.jeton]));
     d.onopen = () => { for (const p of t.file.splice(0)) d.send(p); };
     d.onmessage = (e) => {
@@ -121,14 +136,16 @@ function finir() {
 }
 
 // ---------- Transcription et traduction, dans l'ordre où les phrases ont été dites ----------
-function traiter(phrase, remplace) {
+function traiter(phrase) {
+  const paire = [langues.bas, langues.haut];
   enCours++; dessiner();
   file = file.then(async () => {
     try {
-      const r = await fetch(`/api/seul?langue=${phrase.langue}`, { method: "POST", body: phrase.audio, signal: AbortSignal.timeout(20000),
+      const r = await fetch(`/api/seul?paire=${paire}&langue=${phrase.langue}`, { method: "POST", body: phrase.audio, signal: AbortSignal.timeout(20000),
         headers: { "Content-Type": "application/octet-stream", "X-Contexte": encodeURIComponent(JSON.stringify(phrase.langue === "auto" ? contexte : {})) } });
       if (r.status === 401) { $("acces").hidden = false; enMarche = false; return; }
       if (r.status === 429) return alerter("trop");
+      if (paire[0] !== langues.bas || paire[1] !== langues.haut) return; // les langues ont changé entre-temps
       const j = await r.json();
       if (j.vide) return alerter("vide");
       if (j.texte) afficher(j, phrase);
@@ -138,7 +155,7 @@ function traiter(phrase, remplace) {
   });
 }
 function afficher(j, phrase) {
-  const moi = $(`m-${j.langue}`), autre = $(`m-${j.langue === "fr" ? "zh" : "fr"}`);
+  const moi = $(`m-${coteDe(j.langue)}`), autre = $(`m-${coteDe(j.cible)}`);
   derniere = { audio: phrase.audio, langue: j.langue };
   contexte[j.langue] = j.texte.slice(-150);
   moi.querySelector(".petit").textContent = T[j.langue].dit + j.texte;
@@ -155,28 +172,55 @@ function ajuster(moitie) {
   p.style.fontSize = `${taille}px`;
   while (taille > 17 && (p.offsetHeight > zone.clientHeight || p.scrollWidth > zone.clientWidth)) p.style.fontSize = `${(taille -= 2)}px`;
 }
-addEventListener("resize", () => { ajuster($("m-fr")); ajuster($("m-zh")); });
+addEventListener("resize", () => { ajuster($("m-bas")); ajuster($("m-haut")); });
 
 // ---------- Boutons et état ----------
 $("pause").onclick = () => {
   enPause = !enPause; if (tour) { fermer(tour); tour = null; }
   anneau = []; voisees = 0; $("pause").classList.toggle("actif", enPause);
-  $("pause").firstElementChild.textContent = enPause ? "Reprendre" : "Pause"; $("pause").lastElementChild.textContent = enPause ? "继续" : "暂停";
-  dessiner();
+  etiquettes(); dessiner();
 };
+// Textes des boutons et de l'écran de départ, dans les deux langues choisies.
+function etiquettes() {
+  const deux = (id, cle, balise) => {
+    const e = $(id).querySelectorAll(balise);
+    COTES.forEach((c, i) => { e[i].textContent = T[langues[c]][cle]; e[i].lang = langues[c]; });
+  };
+  deux("pause", enPause ? "reprendre" : "pauseB", "span"); deux("corriger", "corriger", "span");
+  deux("demarrer", "commencer", "strong"); deux("demarrer", "poser", "small");
+}
+// Choix des langues : avant ou pendant la conversation. Choisir la langue d'en face les échange.
+for (const cote of COTES) {
+  const s = $(`m-${cote}`).querySelector("select");
+  for (const l in T) s.add(new Option(T[l].nom, l));
+  s.onchange = () => {
+    const autre = cote === "bas" ? "haut" : "bas";
+    if (s.value === langues[autre]) langues[autre] = langues[cote];
+    langues[cote] = s.value;
+    localStorage.setItem("seul-langues", JSON.stringify(langues));
+    if (tour) { fermer(tour); tour = null; }
+    anneau = []; voisees = 0; derniere = null; contexte = {}; message = "";
+    document.querySelectorAll(".grand,.petit").forEach((p) => (p.textContent = ""));
+    appliquerLangues();
+  };
+}
+function appliquerLangues() {
+  for (const c of COTES) { const m = $(`m-${c}`); m.lang = langues[c]; m.querySelector("select").value = langues[c]; }
+  etiquettes(); dessiner();
+}
 // La langue a été mal reconnue : la même phrase est relue en forçant l'autre langue.
-$("corriger").onclick = () => { if (!derniere) return; const d = derniere; derniere = null; traiter({ audio: d.audio, langue: d.langue === "fr" ? "zh" : "fr" }, true); };
+$("corriger").onclick = () => { if (!derniere) return; const d = derniere; derniere = null; traiter({ audio: d.audio, langue: d.langue === langues.bas ? langues.haut : langues.bas }); };
 function alerter(cle, duree = 5000) { message = cle; messageJusqua = Date.now() + duree; dessiner(); }
 function dessiner() {
   if (enMarche && (ctx.state !== "running" || flux.getAudioTracks()[0]?.readyState !== "live")) { message = "micro"; messageJusqua = Date.now() + 1000; }
   const erreur = message && Date.now() < messageJusqua ? message : "";
   const cle = erreur || (enPause ? "pause" : tour ? "entend" : enCours ? "traduit" : enMarche && bruit ? "ecoute" : "calibrage");
-  for (const l of ["fr", "zh"]) {
-    const m = $(`m-${l}`);
-    m.className = `moitie ${l === "zh" ? "haut" : "bas"} ${erreur ? "erreur" : cle}`; m.dataset.etat = cle;
-    m.querySelector(".etat").textContent = T[l][cle];
+  for (const c of COTES) {
+    const m = $(`m-${c}`);
+    m.className = `moitie ${c} ${erreur ? "erreur" : cle}`; m.dataset.etat = cle;
+    m.querySelector(".etat").textContent = T[langues[c]][cle];
   }
   $("corriger").disabled = !derniere || enCours > 0;
 }
-dessiner();
+appliquerLangues();
 demarrer(); // s'ouvre tout seul si le navigateur le permet ; sinon le grand bouton « Commencer »

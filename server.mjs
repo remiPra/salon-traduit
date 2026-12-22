@@ -328,11 +328,14 @@ setInterval(() => {
 }, 5000);
 
 // ---------- Un seul téléphone (/seul.html) ----------
-// Deepgram ne sait pas détecter « français ou chinois » sur une phrase courte en une seule écoute. On en lance trois :
-// « multi » (très bon en chinois, rate le français court), « fr » et « zh ». Chinois si « multi » rend des caractères chinois,
-// ou si l'écoute chinoise est nettement plus sûre que la française (mots très courts comme « 好的 »).
+// Deux langues choisies sur le téléphone (fr, zh, en, es). Deepgram ne sait pas détecter « l'une ou l'autre » sur une phrase
+// courte en une seule écoute. On en lance trois : « multi » et une par langue. Règle mesurée sur des voix d'essai :
+//   1. des caractères chinois dans « multi » = chinois ; 2. sinon la langue annoncée par « multi » si elle est dans la paire ;
+//   3. sinon l'écoute la plus sûre d'elle.
 const CHINOIS = /[\u3400-\u9fff]/;
-let simuSeul = "fr"; // simulation : ce que la prochaine phrase « contient » (fr, zh, vide, erreur)
+const LANGUES_SEUL = { fr: "fr", zh: "zh-CN", en: "en", es: "es" };
+let simuSeul = "fr"; // simulation : ce que la prochaine phrase « contient » (fr, zh, en, es, vide, erreur)
+const PHRASES_SIMU = { fr: "Combien ça coûte ?", zh: "这个多少钱？", en: "How much is it?", es: "¿Cuánto cuesta?" };
 async function ecoute(audio, langue) {
   const r = await fetch(`https://${DG_HOTE}/v1/listen?model=nova-3&${langue}&encoding=linear16&sample_rate=16000&smart_format=true&mip_opt_out=true`, {
     method: "POST", headers: { Authorization: `Token ${cles.deepgram}`, "Content-Type": "application/octet-stream" }, body: audio, signal: AbortSignal.timeout(8000),
@@ -341,20 +344,29 @@ async function ecoute(audio, langue) {
   const d = await r.json();
   const a = d.results?.channels?.[0]?.alternatives?.[0] || {};
   const texte = String(a.transcript || "").trim().replace(/(?<=[\u3000-\u9fff，。？！]) +(?=[\u3000-\u9fff])/g, "").replace(/(\p{L}['’]) +/gu, "$1");
-  return { texte, confiance: a.confidence || 0 };
+  return { texte, confiance: a.confidence || 0, langues: a.languages || [] };
 }
-async function reconnaitre(audio, force) {
+async function reconnaitre(audio, paire, force) {
   if (SIMU) {
     if (simuSeul === "erreur") throw new Error("panne simulée");
-    const l = force === "auto" ? simuSeul : force;
-    return { langue: l, texte: simuSeul === "vide" ? "" : l === "zh" ? "这个多少钱？" : "Combien ça coûte ?" };
+    const l = force !== "auto" ? force : paire.includes(simuSeul) ? simuSeul : paire[0];
+    return { langue: l, texte: simuSeul === "vide" ? "" : PHRASES_SIMU[l] };
   }
-  if (force === "zh") return { langue: "zh", texte: (await ecoute(audio, "language=zh-CN")).texte };
-  if (force === "fr") return { langue: "fr", texte: (await ecoute(audio, "language=fr")).texte };
-  const [multi, fr, zh] = await Promise.all([ecoute(audio, "language=multi&language_hint=fr&language_hint=zh"), ecoute(audio, "language=fr"), ecoute(audio, "language=zh-CN")]);
-  if (CHINOIS.test(multi.texte)) return { langue: "zh", texte: multi.texte };
-  if (CHINOIS.test(zh.texte) && zh.confiance >= 0.8 && zh.confiance > fr.confiance + 0.03) return { langue: "zh", texte: zh.texte };
-  return { langue: "fr", texte: fr.texte };
+  const seule = async (l) => ({ langue: l, ...(await ecoute(audio, `language=${LANGUES_SEUL[l]}`)) });
+  if (force !== "auto") return seule(force);
+  const indices = paire.map((l) => `&language_hint=${l}`).join("");
+  const [multi, a, b] = await Promise.all([ecoute(audio, `language=multi${indices}`), seule(paire[0]), seule(paire[1])]);
+  if (paire.includes("zh")) {
+    const zh = a.langue === "zh" ? a : b, autre = zh === a ? b : a;
+    if (CHINOIS.test(multi.texte)) return { langue: "zh", texte: multi.texte };
+    if (CHINOIS.test(zh.texte) && zh.confiance >= 0.8 && zh.confiance > autre.confiance + 0.03) return zh;
+    return autre;
+  }
+  const annoncee = multi.langues[0];
+  const sure = b.confiance > a.confiance ? b : a;
+  const dite = annoncee === a.langue ? a : annoncee === b.langue ? b : sure;
+  const choix = sure.confiance - dite.confiance > 0.2 ? sure : dite; // « multi » se trompe parfois sur un seul mot
+  return { langue: choix.langue, texte: choix.texte || multi.texte };
 }
 // Garde-fou contre les abus : 40 phrases par minute et par adresse, 120 au total.
 let minute = 0, total = 0; const parAdresse = new Map();
@@ -370,16 +382,19 @@ async function phraseSeule(req, res, u) {
   if (tropVite(req)) return rendre(429, {});
   const morceaux = []; let taille = 0;
   for await (const b of req) { taille += b.length; if (taille > 1.1e6) return rendre(413, { erreur: "reco" }); morceaux.push(b); } // environ 34 s
-  const force = ["fr", "zh"].includes(u.searchParams.get("langue")) ? u.searchParams.get("langue") : "auto";
+  const paire = String(u.searchParams.get("paire") || "fr,zh").split(",");
+  if (paire.length !== 2 || paire[0] === paire[1] || !paire.every((l) => LANGUES_SEUL[l])) return rendre(400, {});
+  const force = paire.includes(u.searchParams.get("langue")) ? u.searchParams.get("langue") : "auto";
   let lu;
-  try { lu = await reconnaitre(Buffer.concat(morceaux), force); }
+  try { lu = await reconnaitre(Buffer.concat(morceaux), paire, force); }
   catch (e) { console.error("seul, reconnaissance :", e.message); return rendre(502, { erreur: "reco" }); }
   if (!lu.texte) return rendre(200, { vide: true });
   let contexte = ""; try { contexte = String(JSON.parse(decodeURIComponent(String(req.headers["x-contexte"] || "{}")))[lu.langue] || "").slice(-150); } catch { /* ignoré */ }
-  const t0 = Date.now();
+  const t0 = Date.now(), cible = paire.find((l) => l !== lu.langue);
+  lu = { langue: lu.langue, cible, texte: lu.texte };
   try {
-    const traduction = await traduire(lu.texte.slice(0, 1000), lu.langue, lu.langue === "fr" ? "zh" : "fr", contexte, AbortSignal.timeout(12000));
-    console.log(new Date().toISOString().slice(11, 19), "seul", lu.langue, "|", lu.texte.length, "caractères | traduction", Date.now() - t0, "ms |", force);
+    const traduction = await traduire(lu.texte.slice(0, 1000), lu.langue, cible, contexte, AbortSignal.timeout(12000));
+    console.log(new Date().toISOString().slice(11, 19), "seul", lu.langue, "->", cible, "|", lu.texte.length, "caractères | traduction", Date.now() - t0, "ms |", force);
     return rendre(200, { ...lu, traduction });
   } catch (e) { console.error("seul, traduction :", e.message); return rendre(200, { ...lu, erreur: "traduction" }); }
 }
